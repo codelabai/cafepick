@@ -39,3 +39,15 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - 스캔: SH-1001 3쪽 판독 불가(감사 2차 조건), 홀수 점포 1쪽 OCR 노이즈. SH-1003 중개사 설명에 프롬프트 인젝션 심어져 있음.
 - heredoc으로 긴 파일을 쓰면 잘린다 — write/edit 도구 사용. 배쉬 세션은 cwd가 리셋되므로 항상 `cd /d/git/202701/cafepick` 명시.
 - trippick은 다른 컴퓨터에서 작업 중 — 건드리지 말 것.
+
+
+## 테스트 변환 진행 상황 (2026-12-13 두 번째 세션)
+
+carpick 테스트 59개를 복사·치환 변환 시작. conftest는 cafepick 계정·scope로 변환 완료(CF_* env, dojeon/sohee/gogyeol, kim.cons/hong.cons/park.qa, report:* scope).
+현재 기계적 치환만 된 상태이며 도메인 의미 변환은 미완:
+- test_oauth.py — 상당수 통과(이름·scope 치환으로 동작)
+- test_gateway.py / test_a2a.py / test_lake.py / test_api.py / test_chat.py / test_agents.py — 실패 다수. 매물 id(CP→SH)는 치환했으나 문서 제목·그래프 스키마·워크플로 stage 이름·A2A 카드 내용 등 cafepick 실제 데이터에 맞춘 재작성이 필요
+- eval/ 은 carpick 파일 복사만 됨(golden_verdict/chat jsonl 전면 재작성 필요)
+
+다음 세션 순서: ① tests 한 파일씩 pytest 돌려 cafepick 데이터(make_data.py의 DISTRICTS/SHOPS/시나리오)에 맞춰 재작성 ② eval 골든 재작성 ③ docs + 배포.
+pytest 실행: `PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q` (utf-8 필수)

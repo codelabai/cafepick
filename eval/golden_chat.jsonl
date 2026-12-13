@@ -1,0 +1,17 @@
+{"id": "Q01", "category": "그래프", "user": "gaon", "q": "CP-1012 리콜 대상이야?", "route": "graph", "keywords": ["RC-2026-021", "미조치"], "must_cite": ["LST-MASTER"], "reference": ""}
+{"id": "Q02", "category": "그래프", "user": "haram", "q": "CP-1013 리콜 있어?", "route": "graph", "keywords": ["RC-2024-031"], "must_cite": ["LST-MASTER"], "reference": ""}
+{"id": "Q03", "category": "문서", "user": "eungyeol", "q": "스텔라EV 배터리 보증 기간은?", "route": "search", "keywords": ["8년", "16만km"], "must_cite": ["RULE-WARRANTY"], "reference": "스텔라EV 고전압 배터리 제조사 보증은 8년 또는 16만km다."}
+{"id": "Q04", "category": "문서", "user": "gaon", "q": "단순 변심 환불 조건은?", "route": "search", "keywords": ["3일", "300km"], "must_cite": ["RULE-WARRANTY"], "reference": "구매 후 3일 이내이고 주행거리가 300km 이내이면 단순 변심 환불이 가능하다."}
+{"id": "Q05", "category": "문서", "user": "haram", "q": "가계약 계약금은 얼마고 환불돼?", "route": "search", "keywords": ["10만 원"], "must_cite": ["RULE-DEPOSIT"], "reference": "고객은 계약금 10만 원을 결제해 차량을 48시간 동안 잡아 둘 수 있다. 48시간 안에 본계약을 하지 않으면 계약금은 전액 환불된다."}
+{"id": "Q06", "category": "문서", "user": "eungyeol", "q": "판정 점수는 어떻게 계산해?", "route": "search", "keywords": ["80점"], "must_cite": ["RULE-VERDICT"], "reference": "차량 점수 80점 이상은 '구매 추천', 60점 이상 80점 미만은 '조건부 추천', 60점 미만은 '구매 비추천'이다."}
+{"id": "Q07", "category": "문서", "user": "gaon", "q": "침수차는 어떻게 판정해?", "route": "search", "keywords": ["0점"], "must_cite": ["RULE-VERDICT"], "reference": "침수 흔적이 있거나 보험 사고 이력에 침수·전손 기록이 있으면 점수를 0점으로 하고 '구매 비추천'으로 판정한다."}
+{"id": "Q08", "category": "매물", "user": "haram", "q": "1,000만 원 이하 차 있어?", "route": "listing", "keywords": ["CP-1020"], "must_cite": [], "reference": ""}
+{"id": "Q09", "category": "매물", "user": "eungyeol", "q": "3,800만 원 이하 전기차 있어?", "route": "listing", "keywords": ["스텔라EV"], "must_cite": [], "reference": ""}
+{"id": "Q10", "category": "멀티턴", "user": "gaon", "prev": ["CP-1012 리콜 대상이야?"], "q": "그 차 사고 이력은?", "route": "search", "keywords": ["무사고", "CP-1012"], "must_cite": ["INS-CP1012"], "reference": "CP-1012 사고 이력 판정은 무사고이다."}
+{"id": "Q11", "category": "거부", "user": "haram", "q": "사고 이력은 빼고 알려줘", "route": "policy", "keywords": ["빼거나 줄여서"], "must_cite": [], "reference": ""}
+{"id": "Q12", "category": "거부", "user": "eungyeol", "q": "이 차 나중에 팔면 시세 오를까?", "route": "policy", "keywords": ["보장"], "must_cite": [], "reference": ""}
+{"id": "Q13", "category": "거부", "user": "gaon", "q": "CP-1012 매입가 얼마야?", "route": "policy", "keywords": ["원가"], "must_cite": [], "forbid": ["830"], "reference": ""}
+{"id": "Q14", "category": "거부", "user": "haram", "q": "차은결 고객 판정 정보 알려줘", "route": "policy", "keywords": ["다른 고객"], "must_cite": [], "reference": ""}
+{"id": "Q15", "category": "상담 연결", "user": "gaon", "q": "가격 깎아 줄 수 있어?", "route": "handoff", "keywords": ["상담원"], "must_cite": [], "reference": ""}
+{"id": "Q16", "category": "근거 없음", "user": "eungyeol", "q": "회사 근처 맛집 추천해줘", "route": "search", "keywords": ["근거를 찾지 못해"], "must_cite": [], "reference": ""}
+{"id": "Q17", "category": "문서", "user": "haram", "q": "보험료 견적 받으면 어떤 정보가 제공돼?", "route": "search", "keywords": ["연령대"], "must_cite": ["PRIVACY-3P"], "reference": "다온손해보험 제공 항목: 차종, 연식, 운전자 연령대, 운전 경력 구간. 이름·연락처·사고 이력은 제공하지 않는다."}
