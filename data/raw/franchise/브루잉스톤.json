@@ -1,0 +1,18 @@
+{
+ "format": "franchise-disclosure-v1",
+ "registered_at": "2027-04-11",
+ "brand": "브루잉스톤",
+ "company": "브루잉스톤(주)",
+ "since": 2012,
+ "stores": 86,
+ "closed_last_year": 3,
+ "close_rate": 3.5,
+ "franchise_fee": 3200,
+ "training_fee": 800,
+ "royalty_pct": 5.0,
+ "interior_per_pyeong": 320,
+ "beans_supply": "본사 지정(스페셜티 직배)",
+ "contract_years": 3,
+ "avg_sales": 2100,
+ "note": "스페셜티 대형. 초기 비용이 크고 입지 심사가 까다롭다"
+}

@@ -1,0 +1,30 @@
+[
+ {
+  "customer_id": "C201",
+  "shop_id": "SH-1001",
+  "consents": [
+   "loan"
+  ],
+  "ordered_at": "2027-06-21T21:40:00",
+  "amount": 49000
+ },
+ {
+  "customer_id": "C202",
+  "shop_id": "SH-1002",
+  "consents": [
+   "loan",
+   "franchise"
+  ],
+  "ordered_at": "2027-06-21T22:15:00",
+  "amount": 49000
+ },
+ {
+  "customer_id": "C203",
+  "shop_id": "SH-1003",
+  "consents": [
+   "loan"
+  ],
+  "ordered_at": "2027-06-21T23:05:00",
+  "amount": 49000
+ }
+]

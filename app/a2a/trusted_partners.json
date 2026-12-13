@@ -1,0 +1,30 @@
+{
+ "daonbank-2027": {
+  "partner_id": "daonbank",
+  "partner": "다온은행",
+  "public_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2AxeNTwBp02AJE2qZ7v+oUHvA9ap\nj1WQ9Sz4saOVJ0ciDMTj3n9aLoaVpzheZ0KExoyO0Znh9seE1BPcAwl/gQ==\n-----END PUBLIC KEY-----\n",
+  "allowed_skills": [
+   "loan_quote"
+  ],
+  "fields": [
+   "amount_manwon",
+   "credit_band",
+   "purpose",
+   "term_months"
+  ],
+  "contract": "DB-CAFEPICK-2027-02"
+ },
+ "mocafe-2027": {
+  "partner_id": "mocafe",
+  "partner": "모카빈",
+  "public_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9gt2F22ux84dU6O7cvyeCnwJALO2\n/jQ+jFkoGcFkj0LhA8dA7sXUVs3A4wH6QVMVg49rCYlCKxZTG/2zFgmhNA==\n-----END PUBLIC KEY-----\n",
+  "allowed_skills": [
+   "franchise_quote"
+  ],
+  "fields": [
+   "concept",
+   "pyeong"
+  ],
+  "contract": "MC-CAFEPICK-2027-05"
+ }
+}

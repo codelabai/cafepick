@@ -1,0 +1,194 @@
+"""실행기 — 분석 시작·재개(서명·품질감사)·조회·밤사이 주문 처리. (Day060 체크포인터, Day061 HITL, Day017 OBO, Day090 Batch)
+
+- 시작: 요청자 토큰(고객 본인·분석 작업자)을 인가 서버에서 '에이전트 위임 토큰'으로 교환(OBO)해 메모리에만 두고 그래프를 돌린다.
+  결제는 주문 시점에 이미 끝나 있고(approval:order), 그래프 안에서 새 결제는 일어나지 않는다
+- 재개: 단계마다 권한을 확인한다
+    · 컨설턴트 서명: 그 권역의 담당 창업 컨설턴트(report:sign)만 — 다른 권역 컨설턴트는 403
+    · 품질감사: 품질감사(audit:approve)만
+  서명·반려를 결정하는 순간에만 발행 승인 토큰(발행+환불, 60초)을 받아 다음 노드에 넘긴다.
+  컨설턴트가 반려하면 환불 saga 가 결제 대금을 자동으로 돌려준다(약관 제2조)
+- 체크포인터: SqliteSaver(파일). 서버가 재시작돼도 서명 대기 분석이 그대로 남는다
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import datetime as dt
+import sqlite3
+import time
+import uuid
+
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.types import Command
+
+from ..config import settings
+from ..domain import Principal, can_sign, can_view_run, consultant_of, customers, shops
+from ..ops import tracing
+from ..ops.ledger import LEDGER
+from ..security.aserver import AGENT_SCOPES
+from ..security.tokens import exchange
+from . import report as vf
+from .store import Store
+
+STORE = Store()
+CHECKPOINT_DB = settings.state_dir / "checkpoints.sqlite"
+_conn = sqlite3.connect(CHECKPOINT_DB, check_same_thread=False)
+GRAPH = vf.build(SqliteSaver(_conn))
+
+
+class RunError(Exception):
+    def __init__(self, status: int, desc: str):
+        super().__init__(desc)
+        self.status, self.desc = status, desc
+
+
+def _cfg(run_id: str) -> dict:
+    return {"configurable": {"thread_id": run_id}}
+
+
+def pending(run_id: str) -> dict | None:
+    snap = GRAPH.get_state(_cfg(run_id))
+    for t in snap.tasks:
+        if t.interrupts:
+            return t.interrupts[0].value
+    return None
+
+
+def _finish(run_id: str, t0: float) -> None:
+    p = pending(run_id)
+    row = STORE.get(run_id) or {}
+    STORE.update(run_id, ms=round(row.get("ms", 0) + (time.perf_counter() - t0) * 1000, 1))
+    if p:
+        tracing.mark_open(run_id)
+    else:
+        st = GRAPH.get_state(_cfg(run_id)).values.get("status", "")
+        tracing.end_trace(run_id, "ok" if st in ("published", "refunded", "reject_failed") else "error", outcome=st,
+                          cost_usd=LEDGER.run_cost(run_id))
+
+
+def _drive(inp, run_id: str, progress=None) -> None:
+    """그래프를 노드 단위로 진행시키며 진행 상황을 알린다(SSE·화면 진행 표시용, Day008 스트리밍)."""
+    for upd in GRAPH.stream(inp, _cfg(run_id), stream_mode="updates"):
+        if progress:
+            for name in upd:
+                if not name.startswith("__"):
+                    progress(name)
+
+
+def start(customer_id: str, shop_id: str, requester: Principal, subject_token: str, consents: list[str] | None = None,
+          mode: str = "on_demand", concept: str = "", payment_id: str = "", run_id: str | None = None, progress=None) -> dict:
+    if customer_id not in customers():
+        raise RunError(404, "없는 고객")
+    sh = shops().get(shop_id)
+    if not sh:
+        raise RunError(404, "없는 점포")
+    if not sh["survey"]:
+        raise RunError(409, "실사 보고서가 등록되지 않아 분석할 수 없습니다 — 실사 등록 후 다시 주문하세요(분석 기준 제9조)")
+    if not (requester.role in ("service", "ops") or (requester.role == "customer" and requester.customer_id == customer_id)):
+        raise RunError(403, "본인 주문만 요청할 수 있습니다")
+    consents = sorted(set(consents or []) & {"loan", "franchise"})
+    run_id = run_id or f"RP-{settings.today.strftime('%m%d')}-{shop_id[3:]}-{uuid.uuid4().hex[:4].upper()}"
+    vf.AGENT_TOKENS[run_id] = exchange(subject_token, " ".join(sorted(AGENT_SCOPES)),
+                                       consent=consents if requester.role in ("customer", "service") else None)
+    STORE.create(run_id, customer_id, shop_id, consultant_of(shop_id), mode, requester.username)
+    tracing.start_trace(run_id, "report", customer=customer_id, shop_id=shop_id, mode=mode, requested_by=requester.username)
+    t0 = time.perf_counter()
+    try:
+        _drive({"run_id": run_id, "customer_id": customer_id, "shop_id": shop_id, "concept": concept,
+                "requested_by": requester.username, "mode": mode, "as_of": settings.today.isoformat(), "payment_id": payment_id,
+                "consents": consents if requester.role in ("customer", "service") else []},
+               run_id, progress)
+    except Exception as e:
+        STORE.update(run_id, status="failed")
+        STORE.append_log(run_id, {"stage": "error", "text": f"{type(e).__name__}: {e}"[:200]})
+        tracing.end_trace(run_id, "error", error=str(e)[:200])
+        raise
+    finally:
+        vf.AGENT_TOKENS.pop(run_id, None)
+    _finish(run_id, t0)
+    return view(run_id)
+
+
+ACTIONS = {"consultant": {"approve", "edit", "revise", "reject"}, "audit": {"approve", "reject"}}
+
+
+def resume(run_id: str, decision: dict, approver: Principal, subject_token: str, progress=None) -> dict:
+    row = STORE.get(run_id)
+    if not row:
+        raise RunError(404, "없는 실행")
+    p = pending(run_id)
+    if not p:
+        raise RunError(409, "결정 대기 중인 실행이 아닙니다")
+    stage, action = p["stage"], decision.get("action")
+    if action not in ACTIONS[stage]:
+        raise RunError(400, f"{stage} 단계에서 할 수 없는 동작: {action}")
+    if stage == "consultant" and not (can_sign(approver, row["shop_id"]) and "report:sign" in approver.scope):
+        raise RunError(403, f"{row['shop_id']} 은(는) {shops()[row['shop_id']]['district_name']} 권역 점포입니다 — 담당 창업 컨설턴트만 서명할 수 있습니다")
+    if stage == "audit" and not (approver.role == "auditor" and "audit:approve" in approver.scope):
+        raise RunError(403, "품질감사만 2차 확인할 수 있습니다")
+    vals = GRAPH.get_state(_cfg(run_id)).values
+    # 서명이든 반려든 최종 결정 순간에만 발행 승인 토큰(발행+환불, 60초)을 받는다 — 반려는 환불 saga 의 근거가 된다
+    if (stage == "consultant" and action in ("approve", "reject") and not (action == "approve" and vals.get("needs_audit"))) or             (stage == "audit" and action in ("approve", "reject")):
+        vf.APPROVAL_TOKENS[run_id] = exchange(subject_token, "commerce:publish commerce:refund",
+                                              approval={"run_id": run_id, "report_hash": vals["report_hash"]})
+    if action in ("edit", "revise"):
+        vf.AGENT_TOKENS[run_id] = exchange(subject_token, " ".join(sorted(AGENT_SCOPES)))
+    if tracing.TRACES.get(run_id) is None:
+        tracing.load(run_id)
+    with tracing.bind(run_id):
+        tracing.event(f"human:{stage}:{action}", "human", by=approver.username, comment=decision.get("comment", "")[:80])
+    STORE.append_log(run_id, {"stage": stage, "action": action, "by": approver.username, "comment": decision.get("comment", "")})
+    t0 = time.perf_counter()
+    try:
+        _drive(Command(resume=decision | {"by": approver.username}), run_id, progress)
+    finally:
+        vf.AGENT_TOKENS.pop(run_id, None)
+        vf.APPROVAL_TOKENS.pop(run_id, None)
+    _finish(run_id, t0)
+    return view(run_id)
+
+
+def view(run_id: str) -> dict:
+    row = STORE.get(run_id)
+    if not row:
+        raise RunError(404, "없는 실행")
+    vals = GRAPH.get_state(_cfg(run_id)).values
+    tin, tout = LEDGER.run_tokens(run_id)
+    quotes = {k: {x: y for x, y in q.items() if x != "card"} for k, q in (vals.get("quotes") or {}).items()}
+    return row | {"pending": pending(run_id), "draft": vals.get("draft"), "refs": vals.get("refs", {}), "issues": vals.get("issues", []),
+                  "history": vals.get("history", []), "plan": vals.get("plan", []), "profile": vals.get("profile", {}),
+                  "shop": vals.get("shop", {}), "verdict": vals.get("verdict", {}), "facts": vals.get("facts", {}),
+                  "survey": vals.get("survey", {}), "simulation": vals.get("simulation", {}), "district_info": vals.get("district", {}),
+                  "quotes": quotes, "consents": vals.get("consents", []), "refund": vals.get("refund"),
+                  "tainted": vals.get("tainted", False), "result": vals.get("result"),
+                  "cost_usd": LEDGER.run_cost(run_id), "tokens": {"in": tin, "out": tout}}
+
+
+def visible_runs(p: Principal, status: str | None = None) -> list[dict]:
+    return [r for r in STORE.list(status=status) if can_view_run(p, r)]
+
+
+def process_requests(requester: Principal, subject_token: str) -> list[dict]:
+    """밤사이 접수된 리포트 주문 처리(작업자). 같은 주문은 한 번만(job_key), 최대 3개 동시.
+    결제는 전날 밤 온라인으로 이미 끝났다 — 작업자는 그 정산 내역을 오늘 원장에 옮겨 적고(prepaid) 분석만 시작한다."""
+    from ..domain import data
+    from ..mcp.servers import record_prepaid_payment
+    todo = [r for r in data()["requests"] if not STORE.job_done(f"{settings.today}:{r['customer_id']}:{r['shop_id']}")]
+    out = []
+
+    def work(r):
+        run_id = f"RP-{settings.today.strftime('%m%d')}-{r['shop_id'][3:]}-{uuid.uuid4().hex[:4].upper()}"
+        payment_id = record_prepaid_payment(run_id, r["customer_id"], r["shop_id"], r.get("ordered_at", ""))
+        return start(r["customer_id"], r["shop_id"], requester, subject_token, r["consents"], "request",
+                     r.get("concept", ""), payment_id, run_id)
+
+    with concurrent.futures.ThreadPoolExecutor(3) as ex:
+        futs = {ex.submit(work, r): r for r in todo}
+        for f in concurrent.futures.as_completed(futs):
+            r = futs[f]
+            try:
+                v = f.result()
+                STORE.mark_job(f"{settings.today}:{r['customer_id']}:{r['shop_id']}", v["run_id"])
+                out.append({"customer_id": r["customer_id"], "shop_id": r["shop_id"], "run_id": v["run_id"], "status": v["status"]})
+            except Exception as e:
+                out.append({"customer_id": r["customer_id"], "shop_id": r["shop_id"], "error": str(e)[:200]})
+    return sorted(out, key=lambda x: x["customer_id"])

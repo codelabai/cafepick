@@ -1,0 +1,83 @@
+{
+ "C201": {
+  "customer_id": "C201",
+  "username": "dojeon",
+  "name": "나도전",
+  "age": 52,
+  "age_band": "50대",
+  "career": "직장 근무 28년 · 퇴직",
+  "cafe_exp": "없음",
+  "budget": 15000,
+  "own_capital": 10000,
+  "loan_plan": 5000,
+  "credit_band": "1~3등급",
+  "concept": "브런치 카페",
+  "hope_zones": [
+   "경기"
+  ],
+  "purpose": "퇴직 후 브런치 카페 창업 — 가족이 모이는 동네 가게",
+  "channel": "앱 푸시",
+  "wishlist": [
+   "SH-1001",
+   "SH-1009",
+   "SH-1016"
+  ],
+  "email": "dojeon.na@example.com",
+  "phone": "010-2281-4472",
+  "joined_ago": 21
+ },
+ "C202": {
+  "customer_id": "C202",
+  "username": "sohee",
+  "name": "윤소희",
+  "age": 27,
+  "age_band": "20대",
+  "career": "마케팅 3년 · 퇴사",
+  "cafe_exp": "제과제빵 자격 2종",
+  "budget": 8000,
+  "own_capital": 5000,
+  "loan_plan": 3000,
+  "credit_band": "4~6등급",
+  "concept": "디저트 카페",
+  "hope_zones": [
+   "서부"
+  ],
+  "purpose": "직접 만드는 디저트 카페 — 인스타 감성 동네 가게",
+  "channel": "카카오 알림톡",
+  "wishlist": [
+   "SH-1002",
+   "SH-1004",
+   "SH-1011"
+  ],
+  "email": "sohee.yoon@example.com",
+  "phone": "010-5521-0928",
+  "joined_ago": 15
+ },
+ "C203": {
+  "customer_id": "C203",
+  "username": "gogyeol",
+  "name": "고결",
+  "age": 34,
+  "age_band": "30대",
+  "career": "프랜차이즈 카페 근무 3년",
+  "cafe_exp": "바리스타 3년 · 시프트 매니저",
+  "budget": 6000,
+  "own_capital": 4000,
+  "loan_plan": 2000,
+  "credit_band": "1~3등급",
+  "concept": "테이크아웃",
+  "hope_zones": [
+   "도심"
+  ],
+  "purpose": "작고 빠른 테이크아웃 전문점 — 내 이름으로 여는 첫 가게",
+  "channel": "앱 푸시",
+  "wishlist": [
+   "SH-1003",
+   "SH-1015",
+   "SH-1005"
+  ],
+  "email": "gogyeol.ko@example.com",
+  "phone": "010-7743-2261",
+  "joined_ago": 8
+ }
+}
