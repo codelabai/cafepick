@@ -1,13 +1,15 @@
-"""리소스 API — 공개 점포·인증 실패·PRM·step-up·고객 흐름·검차 라인 범위·상담·운영·SSE·웹훅. (Day006~016, Day107)"""
+"""리소스 API — 공개 점포·인증 실패·PRM·step-up·고객 흐름·권역 범위·상담·운영·SSE·웹훅. (Day006~016, Day107)"""
 import json
 
 
-def test_public_listing_and_overview(client):
-    r = client.get("/listings").json()
-    assert len(r["items"]) == 20 and "description" not in r["items"][0]
-    d = client.get("/listings/SH-1003").json()
-    assert d["inspection_summary"]["exists"] and d["recalls"][0]["recall"] == "RC-2024-031"
-    assert client.get("/public/overview").json()["mcp_servers"] == 7
+def test_public_shops_and_overview(client):
+    r = client.get("/shops").json()
+    assert len(r["items"]) == 18 and "description" not in r["items"][0]          # 중개사 광고 문구는 목록에 싣지 않는다
+    d = client.get("/shops/SH-1001").json()
+    assert d["survey_summary"]["exists"] and d["survey_summary"]["review_pages"] == [3]
+    assert client.get("/districts").json()["items"][0]["cafe_count"] > 0 and len(client.get("/districts").json()["items"]) == 12
+    ov = client.get("/public/overview").json()
+    assert ov["mcp_servers"] == 7 and ov["partners"] == 2 and ov["price_won"] == 49000
 
 
 def test_auth_failures_and_prm(client, auth):
@@ -21,39 +23,58 @@ def test_auth_failures_and_prm(client, auth):
 
 
 def test_customer_flow_via_api(client, auth):
-    h = auth("gogyeol")
-    r = client.post("/verdicts", json={"vid": "SH-1005", "consents": ["insurance"]}, headers=h)
+    h = auth("dojeon")
+    r = client.post("/orders", json={"shop_id": "SH-1001", "consents": ["loan"], "agree": True}, headers=h)
     assert r.status_code == 200 and r.json()["status"] == "pending_consultant"
+    assert r.json()["payment"]["amount"] == 49000
     rid = r.json()["run_id"]
-    assert client.post("/verdicts", json={"vid": "SH-1005"}, headers=auth("hong.appr")).status_code == 403
-    d = client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=auth("hong.appr"))
-    assert d.status_code == 200 and d.json()["status"] == "published"
+    assert client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=h).status_code == 403   # 고객은 서명 권한 없음
+    d = client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=auth("hong.cons"))
+    assert d.status_code == 200 and d.json()["status"] == "pending_audit"      # SH-1001 은 판독 불가 페이지 → 2차 확인(제10조)
+    d2 = client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=auth("park.qa"))
+    assert d2.status_code == 200 and d2.json()["status"] == "published"
     reps = client.get("/my/reports", headers=h).json()["reports"]
-    assert any(x["run_id"] == rid and x["awaiting"] for x in reps)
-    assert all(x["customer_id"] == "C101" for x in client.get("/my/reports", headers=auth("dojeon")).json()["reports"])
+    assert any(x["run_id"] == rid and not x["awaiting"] for x in reps)
+    assert all(x["customer_id"] == "C202" for x in client.get("/my/reports", headers=auth("sohee")).json()["reports"])
     sharing = client.get("/my/sharing", headers=h).json()["items"]
-    assert sharing[0]["provider"] == "모카빈" and "age_band" in sharing[0]["fields"] and "name" not in sharing[0]["fields"]
-    r = client.post(f"/runs/{rid}/deal", json={"action": "reserve"}, headers=h)
-    assert r.json()["status"] == "reserved"
+    assert sharing[0]["provider"] == "다온은행" and "credit_band" in sharing[0]["fields"] and "name" not in sharing[0]["fields"]
+    pays = client.get("/my/payments", headers=h).json()["items"]
+    assert pays[0]["amount"] == 49000 and pays[0]["refund"] is None            # 발행됐으므로 환불 없음(약관 제2조)
 
 
-def test_inspection_line_scoped_by_branch(client, auth):
-    client.post("/verdicts", json={"vid": "SH-1001", "consents": []}, headers=auth("dojeon"))
-    kim = {r["vid"] for r in client.get("/runs", headers=auth("hong.cons")).json()["runs"]}
-    hong = {r["vid"] for r in client.get("/runs", headers=auth("hong.appr")).json()["runs"]}
-    assert "SH-1001" in kim and "SH-1001" not in hong and not (kim & hong)
-    rid = next(r["run_id"] for r in client.get("/runs", headers=auth("hong.cons")).json()["runs"] if r["vid"] == "SH-1001")
-    assert client.get(f"/runs/{rid}", headers=auth("hong.appr")).status_code == 404          # 다른 지점 실행은 '없음'
-    assert client.get(f"/runs/{rid}/trace", headers=auth("hong.cons")).json()["tree"]
-    assert client.get("/runs", headers=auth("dojeon")).status_code == 403
+def test_order_guards(client, auth):
+    assert client.post("/orders", json={"shop_id": "SH-1004", "agree": True}, headers=auth("sohee")).status_code == 400   # 실사 미등록
+    assert client.post("/orders", json={"shop_id": "SH-1002", "agree": False}, headers=auth("sohee")).status_code == 400  # 약관 미동의
+    assert client.post("/orders", json={"shop_id": "SH-1002", "agree": True}, headers=auth("kim.cons")).status_code == 403  # 직원은 주문 불가
+
+
+def test_reject_triggers_full_refund(client, auth):
+    r = client.post("/orders", json={"shop_id": "SH-1002", "consents": [], "agree": True}, headers=auth("sohee"))
+    rid = r.json()["run_id"]
+    d = client.post(f"/runs/{rid}/decision", json={"action": "reject", "comment": "근거 부족"}, headers=auth("kim.cons"))
+    assert d.status_code == 200 and d.json()["status"] == "refunded"
+    pay = client.get("/my/payments", headers=auth("sohee")).json()["items"][0]
+    assert pay["refund"] and pay["refund"]["amount"] == 49000 and "근거 부족" in pay["refund"]["reason"]
+
+
+def test_report_line_scoped_by_zone(client, auth):
+    client.post("/orders", json={"shop_id": "SH-1002", "consents": [], "agree": True}, headers=auth("sohee"))
+    kim = {r["shop_id"] for r in client.get("/runs", headers=auth("kim.cons")).json()["runs"]}
+    hong = {r["shop_id"] for r in client.get("/runs", headers=auth("hong.cons")).json()["runs"]}
+    assert "SH-1002" in kim and "SH-1002" not in hong and not (kim & hong)      # 권역 배정이 조회 범위를 정한다
+    rid = next(r["run_id"] for r in client.get("/runs", headers=auth("kim.cons")).json()["runs"] if r["shop_id"] == "SH-1002")
+    assert client.get(f"/runs/{rid}", headers=auth("hong.cons")).status_code == 404          # 다른 권역 실행은 '없음'
+    assert client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=auth("hong.cons")).status_code == 404
+    assert client.get(f"/runs/{rid}/trace", headers=auth("kim.cons")).json()["tree"]
+    assert client.get("/runs", headers=auth("sohee")).status_code == 403
 
 
 def test_counselor_tickets(client, auth):
-    client.post("/chat", json={"question": "상담원 연결해 주세요"}, headers=auth("sohee"))
+    client.post("/chat", json={"question": "상담사 연결해 주세요"}, headers=auth("gogyeol"))
     t = client.get("/tickets", headers=auth("lee.cs")).json()["tickets"]
-    assert t and t[0]["customer"] == "윤소희"
+    assert t and t[0]["customer"] == "고결"
     assert client.post(f"/tickets/{t[0]['id']}/close", json={"memo": "통화 완료"}, headers=auth("lee.cs")).json()["ok"]
-    assert client.get("/tickets", headers=auth("hong.cons")).status_code == 403
+    assert client.get("/tickets", headers=auth("kim.cons")).status_code == 403
 
 
 def test_ops_endpoints(client, auth):
@@ -61,25 +82,27 @@ def test_ops_endpoints(client, auth):
     o = client.get("/ops/overview", headers=h).json()
     assert set(o["a2a"]) == {"daonbank", "mocafe"}
     a = client.get("/ops/a2a", headers=h).json()["partners"]
-    assert a["daonbank"]["card"]["provider"] == "다온은행" and a["mocafe"]["trust"]["consent"] == "insurance"
+    assert a["daonbank"]["card"]["provider"] == "다온은행" and a["mocafe"]["card"]["provider"] == "모카빈"
+    assert a["daonbank"]["trust"]["allowed_skills"] == ["loan_quote"] and a["mocafe"]["trust"]["fields"] == ["concept", "pyeong"]
     g = client.get("/ops/gateway", headers=h).json()
     assert len(g["registry"]) == 22 and all(x["status"] == "trusted" for x in g["attestation"].values())
-    kg = client.post("/ops/kg", json={"question": "폐점 미조치 점포 알려줘"}, headers=h).json()
-    assert len(kg["results"][0]["rows"]) == 4 and kg["dot"].startswith("digraph")
+    kg = client.post("/ops/kg", json={"question": "폐점률 낮은 프랜차이즈 알려줘"}, headers=h).json()
+    assert len(kg["results"][0]["rows"]) == 2 and kg["dot"].startswith("digraph")
     lk = client.get("/ops/lake", headers=h).json()
     assert lk["max_class"] == "internal" and not any(d["class"] == "restricted" for d in lk["documents"])
     admin = auth("choi.ops", "openid report:read ops:read run:create lake:read ops:admin")
-    assert client.post("/ops/commerce/fault", json={"mode": "price_change", "vid": "CP-1005"}, headers=admin).json()["price_override"] == {"CP-1005": 1180}
+    assert client.post("/ops/commerce/fault", json={"mode": "publish_fail"}, headers=admin).json()["faults"]["mode"] == "publish_fail"
     client.post("/ops/commerce/fault", json={"mode": "none"}, headers=admin)
     assert client.post("/ops/a2a/fault", json={"partner": "mocafe", "mode": "slow"}, headers=admin).json()["faults"]["mode"] == "slow"
 
 
 def test_sse_stream(client, auth):
-    with client.stream("POST", "/verdicts/stream", json={"vid": "CP-1005", "consents": ["loan"]}, headers=auth("dojeon")) as r:
+    with client.stream("POST", "/orders/stream", json={"shop_id": "SH-1005", "consents": ["franchise"], "agree": True},
+                       headers=auth("gogyeol")) as r:
         events = [json.loads(line[6:]) for line in r.iter_lines() if line.startswith("data: ")]
     nodes = [e["node"] for e in events if e["event"] == "node"]
-    assert {"plan", "inspector", "historian", "consultant", "partner", "judge", "writer", "critic"} <= set(nodes)
-    assert events[-1]["event"] == "done" and events[-1]["verdict"] == "구매 추천"
+    assert {"plan", "surveyor", "analyst", "financier", "partner", "judge", "writer", "critic"} <= set(nodes)
+    assert events[-1]["event"] == "done" and events[-1]["verdict"] == "창업 추천"
 
 
 def test_webhook_signature(client):

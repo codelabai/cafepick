@@ -9,7 +9,8 @@ from app.a2a import client as C
 from app.a2a.card import negotiate, sign_card, verify_card
 from app.a2a.partners import APPS, PARTNERS
 
-LOAN = {"price_manwon": 1010, "down_payment_manwon": 200, "term_months": 48, "credit_band": "4~6등급", "customer_name": "나도전"}
+LOAN = {"amount_manwon": 5000, "term_months": 60, "credit_band": "1~3등급", "purpose": "카페 창업자금", "customer_name": "나도전"}
+FRANCHISE = {"pyeong": 10, "concept": "테이크아웃", "region": "광교 신도시"}
 
 
 def quick(pid):
@@ -19,16 +20,17 @@ def quick(pid):
 def test_three_delivery_modes():
     for mode in ("stream", "poll"):
         r = quick("daonbank").delegate("loan_quote", LOAN, "ctx", mode)
-        assert r["status"] == "completed" and r["quote"]["apr"] == 8.9 and r["quote"]["monthly_won"] == 201184
-    r = quick("mocafe").delegate("insurance_quote", {"model": "새솔 라온", "segment": "경차", "year": 2023, "age_band": "20대",
-                                                            "driving_band": "3년 미만"}, "ctx")
-    assert r["status"] == "completed" and r["quote"]["annual_won"] == 1082000
+        assert r["status"] == "completed" and r["quote"]["apr"] == 4.9 and r["quote"]["monthly_won"] == 941273
+    r = quick("mocafe").delegate("franchise_quote", FRANCHISE, "ctx")
+    assert r["status"] == "completed" and r["quote"]["initial_manwon"] == 6100 and r["quote"]["monthly_supply_manwon"] == 180
 
 
 def test_minimization_drops_fields_outside_contract():
     r = quick("daonbank").delegate("loan_quote", LOAN | {"phone": "010-1"}, "ctx")
-    assert r["sent_fields"] == ["credit_band", "down_payment_manwon", "price_manwon", "term_months"]
+    assert r["sent_fields"] == ["amount_manwon", "credit_band", "purpose", "term_months"]
     assert r["dropped_fields"] == ["customer_name", "phone"]
+    f = quick("mocafe").delegate("franchise_quote", FRANCHISE, "ctx")
+    assert f["sent_fields"] == ["concept", "pyeong"] and f["dropped_fields"] == ["region"]   # 지역은 계약 밖 — 보내지 않는다
 
 
 def test_partner_also_rejects_extra_fields():
@@ -43,7 +45,7 @@ def test_partner_also_rejects_extra_fields():
 def test_card_signature_tamper_and_cross_partner_key():
     for mode, why in (("tampered_card", "내용 변조"), ("bad_card", "서명 없음")):
         APPS["mocafe"].state.faults["mode"] = mode
-        r = quick("mocafe").delegate("insurance_quote", {"model": "m"}, "ctx")
+        r = quick("mocafe").delegate("franchise_quote", {"pyeong": 10}, "ctx")
         assert r["status"] == "rejected" and why in r["error"] and r["attempts"] == 1
     APPS["mocafe"].state.faults["mode"] = "none"
     card = TestClient(APPS["daonbank"]).get("/.well-known/agent-card.json").json()
@@ -72,7 +74,7 @@ def test_retry_then_circuit_breaker_per_partner():
 def test_webhook_hmac_and_tenant_isolation():
     body = {"id": "t1", "status": {"state": "completed"}, "artifacts": []}
     raw = json.dumps(body, sort_keys=True, ensure_ascii=False).encode()
-    sig = hmac.new(b"whsec-carpick-nc", raw, hashlib.sha256).hexdigest()
+    sig = hmac.new(b"whsec-cafepick-db", raw, hashlib.sha256).hexdigest()
     assert C.verify_webhook(raw, sig, "daonbank") and not C.verify_webhook(raw, sig, "mocafe")
     assert not C.verify_webhook(raw, "0" * 64, "daonbank")
     http = TestClient(APPS["daonbank"])

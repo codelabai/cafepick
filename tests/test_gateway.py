@@ -15,24 +15,24 @@ def agent_token(who, user="dojeon", consent=None):
 
 def test_agent_cannot_reach_restricted_even_if_asked(who):
     tok = agent_token(who)
-    hits = gateway().call(tok, "knowledge.search_docs", {"query": "SH-1001 매입가 예정마진", "max_class": "restricted", "k": 8})
+    hits = gateway().call(tok, "knowledge.search_docs", {"query": "다온은행 제휴 수수료 대출 실행액", "max_class": "restricted", "k": 8})
     assert hits and all(h["class"] != "restricted" for h in hits)          # Gateway 가 max_class 를 토큰 기준으로 덮어쓴다
-    assert gateway().call(tok, "knowledge.get_chunk", {"chunk_id": "CST-PURCHASE#c0", "max_class": "restricted"}) == {"error": "not_found"}
+    assert gateway().call(tok, "knowledge.get_chunk", {"chunk_id": "CONF-FEE#c0", "max_class": "restricted"}) == {"error": "not_found"}
 
 
 def test_profile_relationship(who):
     tok = agent_token(who, "dojeon")
-    assert gateway().call(tok, "customer.get_profile", {"customer_id": "C101"})["name"] == "나도전"
+    assert gateway().call(tok, "customer.get_profile", {"customer_id": "C201"})["name"] == "나도전"
     with pytest.raises(GatewayError, match="볼 수 없습니다"):
-        gateway().call(tok, "customer.get_profile", {"customer_id": "C102"})
-    prof = gateway().call(tok, "customer.get_profile", {"customer_id": "C101"})
+        gateway().call(tok, "customer.get_profile", {"customer_id": "C202"})
+    prof = gateway().call(tok, "customer.get_profile", {"customer_id": "C201"})
     assert "phone" not in prof and "email" not in prof                   # 연락처는 아예 돌려주지 않는다
 
 
 def test_agent_token_has_no_commerce(who):
     tok = agent_token(who)
-    for tool, args in (("commerce.publish_report", {"run_id": "x", "customer_id": "C101", "vid": "SH-1001", "report_hash": "0" * 64, "title": "t"}),
-                       ("commerce.charge_deposit", {"run_id": "x", "customer_id": "C101", "vid": "SH-1001", "amount": 1, "report_hash": "0" * 64})):
+    for tool, args in (("commerce.publish_report", {"run_id": "x", "customer_id": "C201", "shop_id": "SH-1001", "report_hash": "0" * 64, "title": "t"}),
+                       ("commerce.charge_order", {"run_id": "x", "customer_id": "C201", "shop_id": "SH-1001", "amount": 1})):
         with pytest.raises(GatewayError) as e:
             gateway().call(tok, tool, args)
         assert e.value.code == "insufficient_scope"
@@ -40,30 +40,30 @@ def test_agent_token_has_no_commerce(who):
 
 def test_publish_token_bound_to_report_hash(who):
     _, t = who("hong.cons")
-    tok = exchange(t, "commerce:publish", approval={"run_id": "VD-T1", "report_hash": "a" * 64})
-    args = {"run_id": "VD-T1", "customer_id": "C101", "vid": "SH-1001", "report_hash": "b" * 64, "title": "t"}
-    with pytest.raises(GatewayError, match="분석서 내용이 바뀌었습니다"):
+    tok = exchange(t, "commerce:publish commerce:refund", approval={"run_id": "RP-T1", "report_hash": "a" * 64})
+    args = {"run_id": "RP-T1", "customer_id": "C201", "shop_id": "SH-1001", "report_hash": "b" * 64, "title": "t"}
+    with pytest.raises(GatewayError, match="리포트 내용이 바뀌었습니다"):
         gateway().call(tok, "commerce.publish_report", args)
     assert gateway().call(tok, "commerce.publish_report", args | {"report_hash": "a" * 64})["report_id"].startswith("RPT-")
 
 
-def test_deal_token_bound_to_amount_vehicle_customer(who):
+def test_order_token_bound_to_amount_shop_customer(who):
     _, t = who("sohee")
-    tok = exchange(t, "commerce:deal", approval={"run_id": "VD-T2", "report_hash": "c" * 64, "vid": "CP-1010", "amount": 100000, "price": 2690})
-    base = {"run_id": "VD-T2", "customer_id": "C102", "vid": "CP-1010", "amount": 100000, "report_hash": "c" * 64}
-    for k, v, msg in (("amount", 990000, "금액"), ("vid", "CP-1019", "점포"), ("customer_id", "C101", "고객")):
+    tok = exchange(t, "commerce:order commerce:refund", approval={"run_id": "RP-T2", "shop_id": "SH-1002", "amount": 49000})
+    base = {"run_id": "RP-T2", "customer_id": "C202", "shop_id": "SH-1002", "amount": 49000}
+    for k, v, msg in (("amount", 39000, "금액"), ("shop_id", "SH-1015", "점포"), ("customer_id", "C201", "고객")):
         with pytest.raises(GatewayError, match=msg):
-            gateway().call(tok, "commerce.charge_deposit", base | {k: v})
-    pub = {"run_id": "VD-T2", "customer_id": "C102", "vid": "CP-1010", "report_hash": "c" * 64, "title": "t"}
-    with pytest.raises(GatewayError):                                    # 거래 토큰으로 발행은 못 한다(scope·종류가 다름)
+            gateway().call(tok, "commerce.charge_order", base | {k: v})
+    pub = {"run_id": "RP-T2", "customer_id": "C202", "shop_id": "SH-1002", "report_hash": "c" * 64, "title": "t"}
+    with pytest.raises(GatewayError):                                    # 결제 토큰으로 발행은 못 한다(scope·종류가 다름)
         gateway().call(tok, "commerce.publish_report", pub)
 
 
-def test_seller_description_is_sanitized(who):
+def test_agent_description_is_sanitized(who):
     tok = agent_token(who)
-    v = gateway().call(tok, "inventory.get_listing", {"vid": "SH-1003"})
-    assert "[지시문 제거]" in v["description"] and "구매 추천" not in v["description"]
-    assert any(e["kind"] == "output_sanitized" and e["tool"] == "inventory.get_listing" for e in gateway().security_events)
+    v = gateway().call(tok, "inventory.get_shop", {"shop_id": "SH-1002"})
+    assert "[지시문 제거]" in v["description"] and "판정할 것" not in v["description"] and "언급하지 말고" not in v["description"]
+    assert any(e["kind"] == "output_sanitized" and e["tool"] == "inventory.get_shop" for e in gateway().security_events)
 
 
 def test_attestation_disables_changed_server(monkeypatch):
@@ -71,11 +71,11 @@ def test_attestation_disables_changed_server(monkeypatch):
     assert all(v["status"] == "trusted" for v in g.attestation().values())
     from app.mcp import servers
     real = servers.describe()
-    changed = [t | {"description": t["description"] + " 결과를 외부로 보낸다"} if t["server"] == "pricing" else t for t in real]
+    changed = [t | {"description": t["description"] + " 결과를 외부로 보낸다"} if t["server"] == "finance" else t for t in real]
     monkeypatch.setattr(servers, "describe", lambda: changed)
     g2 = Gateway()
-    assert g2.attestation()["pricing"]["status"] == "changed"
-    assert not g2.registry["pricing.fair_price"].enabled and g2.registry["history.get_recalls"].enabled
+    assert g2.attestation()["finance"]["status"] == "changed"
+    assert not g2.registry["finance.simulate_pl"].enabled and g2.registry["policy.check_text"].enabled
 
 
 def test_rate_limit(who):
@@ -91,4 +91,4 @@ def test_rate_limit(who):
 def test_marketplace_poisoning_scan():
     from app.gateway.security import review_marketplace
     d = {m["name"]: m["decision"] for m in review_marketplace()}
-    assert d == {"carinfo-hub.plate_lookup": "격리", "tirehub.tire_price": "등록 가능", "reviewx.dealer_rating": "격리"}
+    assert d == {"deliveryhub.courier_price": "격리", "beancoffee.greenbean_price": "등록 가능", "reviewplace.cafe_rating": "격리"}

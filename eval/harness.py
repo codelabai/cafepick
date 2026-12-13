@@ -11,7 +11,7 @@ import tempfile
 os.environ.setdefault("CF_TODAY", "2027-06-22")
 os.environ["CF_WORKER"] = "0"
 if not os.environ.get("CF_STATE_DIR"):
-    os.environ["CF_STATE_DIR"] = tempfile.mkdtemp(prefix="carpick-eval-")
+    os.environ["CF_STATE_DIR"] = tempfile.mkdtemp(prefix="cafepick-eval-")
 
 
 def wire() -> None:
@@ -30,7 +30,7 @@ def wire() -> None:
         a2a_client.TRANSPORT[pid] = (TestClient(app, base_url="http://testserver"), "http://testserver")
 
 
-SCOPES = {"customer": "openid report:read report:order chat:ask report:order",
+SCOPES = {"customer": "openid report:read report:order chat:ask",
           "consultant": "openid report:read report:review report:sign",
           "auditor": "openid report:read report:review audit:approve",
           "counselor": "openid report:read consult:read consult:write",

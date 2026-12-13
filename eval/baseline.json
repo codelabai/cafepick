@@ -1,6 +1,6 @@
 {
   "golden_pass_rate": 1.0,
-  "faithfulness": 0.987,
+  "faithfulness": 0.986,
   "step": 1.0,
   "plan": 1.0,
   "rubric": 1.0,

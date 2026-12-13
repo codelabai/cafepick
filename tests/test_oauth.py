@@ -46,16 +46,16 @@ def test_agent_token_carries_consent_only_for_customer(as_client):
 
 def test_approval_tokens_by_role(as_client):
     from tests.conftest import mint
-    pub = '{"run_id": "VD-1", "report_hash": "' + "a" * 64 + '"}'
-    assert _xchg(as_client, mint("hong.cons"), "commerce:publish", approval=pub).status_code == 200
-    assert _xchg(as_client, mint("park.qa"), "commerce:publish", approval=pub).status_code == 200
-    assert _xchg(as_client, mint("dojeon"), "commerce:publish", approval=pub).status_code == 400   # 고객은 분석서를 발행할 수 없다
-    deal = '{"run_id": "VD-1", "report_hash": "' + "a" * 64 + '", "vid": "SH-1001", "amount": 100000, "price": 1010}'
-    r = _xchg(as_client, mint("dojeon"), "commerce:deal", approval=deal)
+    pub = '{"run_id": "RP-1", "report_hash": "' + "a" * 64 + '"}'
+    assert _xchg(as_client, mint("hong.cons"), "commerce:publish commerce:refund", approval=pub).status_code == 200
+    assert _xchg(as_client, mint("park.qa"), "commerce:publish commerce:refund", approval=pub).status_code == 200
+    assert _xchg(as_client, mint("dojeon"), "commerce:publish commerce:refund", approval=pub).status_code == 400   # 고객은 리포트를 발행할 수 없다
+    order = '{"run_id": "RP-1", "shop_id": "SH-1001", "amount": 49000}'
+    r = _xchg(as_client, mint("dojeon"), "commerce:order commerce:refund", approval=order)
     claims = jwt.decode(r.json()["access_token"], options={"verify_signature": False})
-    assert claims["approval"]["customer_id"] == "C101" and claims["approval"]["kind"] == "deal" and claims["exp"] - claims["iat"] == 60
-    assert _xchg(as_client, mint("hong.cons"), "commerce:deal", approval=deal).status_code == 400  # 컨설턴트가 고객 대신 결제 승인 불가
-    assert _xchg(as_client, mint("dojeon"), "commerce:deal", approval=pub).status_code == 400       # 금액·점포 없는 거래 승인은 무효
+    assert claims["approval"]["customer_id"] == "C201" and claims["approval"]["kind"] == "order" and claims["exp"] - claims["iat"] == 60
+    assert _xchg(as_client, mint("hong.cons"), "commerce:order commerce:refund", approval=order).status_code == 400  # 컨설턴트가 고객 대신 결제 승인 불가
+    assert _xchg(as_client, mint("dojeon"), "commerce:order commerce:refund", approval=pub).status_code == 400       # 금액·점포 없는 결제 승인은 무효
 
 
 def test_service_token_for_worker(as_client):
