@@ -59,13 +59,13 @@ jobs:
               for (const f of page.frames()) {
                 try {
                   const txt = await f.evaluate(() => document.body ? document.body.innerText : '');
-                  if (/나도전|김모란/.test(txt)) { found = true; break; }
+                  if (/상권 둘러보기|CAFE STARTUP/.test(txt)) { found = true; break; }
                 } catch (e) { /* 프레임 탐색 중 무시 */ }
               }
               if (!found) await page.waitForTimeout(5000);
             }
             if (found) {
-              console.log('Python app booted — login screen rendered in frame');
+              console.log('Python app booted — landing rendered in frame');
             } else {
               await page.screenshot({ path: 'keepalive-timeout.png' });
               console.log('::error::login screen did not render in time');

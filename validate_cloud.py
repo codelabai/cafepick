@@ -31,21 +31,28 @@ def main() -> int:
         pg = br.new_page(viewport={"width": 1400, "height": 950})
         pg.goto(APP_URL, wait_until="domcontentloaded", timeout=180000)
 
-        # 1단계: 로그인 버튼이 뜰 때까지 (콜드 부팅은 수 분)
+        # 1단계: 랜딩이 뜨면 '무료로 시작하기'를 눌러 로그인 화면으로 간다 (콜드 부팅은 수 분)
         btn_frame = None
+        started = False
         for i in range(40):  # 최대 40*8 = 320초
             pg.wait_for_timeout(8000)
             for f in pg.frames:
                 txt = body_txt(f)
-                try:
-                    n = len([b for b in f.locator("button").all_inner_texts() if LOGIN_WORD in b])
-                except Exception:
-                    n = 0
                 if "Traceback" in txt or "ModuleNotFoundError" in txt or "ImportError" in txt:
                     print(f"  !! import 오류 감지: {txt[:200]}", flush=True)
                     br.close()
                     return 1
-                if n:
+                try:
+                    labels = [b for b in f.locator("button").all_inner_texts()]
+                except Exception:
+                    labels = []
+                if not started and any("상권 둘러보기" in b or b.strip() == "로그인" for b in labels):
+                    target = "상권 둘러보기" if any("상권 둘러보기" in b for b in labels) else "로그인"
+                    f.get_by_role("button").filter(has_text=target).first.click()
+                    started = True
+                    print(f"  랜딩 렌더 — 로그인 화면으로 ({time.time() - t0:.0f}초)", flush=True)
+                    break
+                if started and any(LOGIN_WORD in b for b in labels):
                     btn_frame = f
                     break
             if btn_frame:
