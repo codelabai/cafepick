@@ -21,7 +21,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
 from ..config import settings
-from ..domain import Principal, can_sign, can_view_run, consultant_of, customers, shops
+from ..domain import Principal, can_sign, can_view_run, consultant_of, customers, districts, shops
 from ..ops import tracing
 from ..ops.ledger import LEDGER
 from ..security.aserver import AGENT_SCOPES
@@ -122,7 +122,8 @@ def resume(run_id: str, decision: dict, approver: Principal, subject_token: str,
     if action not in ACTIONS[stage]:
         raise RunError(400, f"{stage} 단계에서 할 수 없는 동작: {action}")
     if stage == "consultant" and not (can_sign(approver, row["shop_id"]) and "report:sign" in approver.scope):
-        raise RunError(403, f"{row['shop_id']} 은(는) {shops()[row['shop_id']]['district_name']} 권역 점포입니다 — 담당 창업 컨설턴트만 서명할 수 있습니다")
+        zone = districts().get(shops()[row["shop_id"]]["district"], {}).get("zone", "")
+        raise RunError(403, f"{row['shop_id']} 은(는) {zone} 권역 점포입니다 — 담당 창업 컨설턴트만 서명할 수 있습니다")
     if stage == "audit" and not (approver.role == "auditor" and "audit:approve" in approver.scope):
         raise RunError(403, "품질감사만 2차 확인할 수 있습니다")
     vals = GRAPH.get_state(_cfg(run_id)).values

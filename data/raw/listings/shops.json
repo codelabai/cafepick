@@ -136,7 +136,7 @@
   "concept_fit": "브런치 카페",
   "description": "회기 대학가 상권 대학가형 점포. 2층 20평, 현재 음식점 영업 중. 임대 조건 협의 가능.",
   "certified": false,
-  "survey": false,
+  "survey": true,
   "seller_type": "제휴 중개"
  },
  {

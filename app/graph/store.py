@@ -77,8 +77,9 @@ class KnowledgeGraph:
         for e in self.edges:
             sl, sk = e.src.split(":", 1)
             dl, dk = e.dst.split(":", 1)
+            eprops = {"evidence": e.evidence, **e.props}
             out.append(f"MATCH (a:{sl} {{key: {lit(sk)}}}), (b:{dl} {{key: {lit(dk)}}}) "
-                       f"MERGE (a)-[:{e.type} {{evidence: {lit(e.evidence)}}}]->(b);")
+                       f"MERGE (a)-[:{e.type} {{{', '.join(f'{k}: {lit(v)}' for k, v in eprops.items())}}}]->(b);")
         return "\n".join(out) + "\n"
 
     def to_dot(self, focus: list[str] | None = None, role: str | None = None, hops: int = 2,

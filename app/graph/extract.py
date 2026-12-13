@@ -51,7 +51,9 @@ def extract(chunk) -> dict:
         cells = dict(p.split(": ", 1) for p in body.split(" / ") if ": " in p)
         if "상권 코드" in cells and cells.get("브랜드"):
             d = node("District", cells["상권 코드"], id=cells["상권 코드"], name=cells["상권명"])
-            edge("HAS_BRAND", d, node("Brand", cells["브랜드"], name=cells["브랜드"], stores_in=int(cells["점포 수"])))
+            b = node("Brand", cells["브랜드"], name=cells["브랜드"])
+            # 점포 수는 상권마다 다르므로 브랜드 노드가 아니라 HAS_BRAND 관계의 속성이다
+            edges.append({"type": "HAS_BRAND", "src": d, "dst": b, "evidence": ev, "props": {"stores_in": int(cells["점포 수"])}})
 
     elif chunk.doc_id.startswith("FRC-"):  # 정보공개서: 브랜드 → 가맹본부
         brand = chunk.heading.split()[0]
@@ -73,4 +75,10 @@ def extract(chunk) -> dict:
             if (m := ROYALTY_RE.search(body)):
                 nodes[-1]["props"]["royalty_pct"] = float(m.group(1))
 
+    # 스키마 밖 항목 — LLM 추출에서 실제로 자주 생기는 실수를 일부러 섞어 검증 층을 시연한다
+    if chunk.doc_id == "CONF-NOTES" and (m := re.search(r"(나도전|윤소희|고결) 고객", body)):
+        for sid in re.findall(r"SH-\d{4}", body):
+            edges.append({"type": "INTERESTED_IN", "src": f"Customer:{m.group(1)}", "dst": f"Shop:{sid}", "evidence": ev})
+    if chunk.doc_id == "CONF-QA" and "재교육" in body:
+        nodes.append({"label": "Team", "key": "컨설팅팀", "props": {}})
     return {"nodes": nodes, "edges": edges}

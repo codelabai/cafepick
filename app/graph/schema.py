@@ -46,6 +46,7 @@ class Edge(BaseModel):
     src: str          # "Label:key"
     dst: str
     evidence: str     # 근거 청크 id — 벡터 인덱스와 같은 id (공유 ID, Day037)
+    props: dict = {}  # 관계 속성 — 상권별 입점 수처럼 노드가 아니라 관계에 붙는 값
 
     def check_direction(self) -> None:
         s, d = self.src.split(":", 1)[0], self.dst.split(":", 1)[0]

@@ -896,7 +896,7 @@
    "concept_fit": "브런치 카페",
    "description": "회기 대학가 상권 대학가형 점포. 2층 20평, 현재 음식점 영업 중. 임대 조건 협의 가능.",
    "certified": false,
-   "survey": false,
+   "survey": true,
    "seller_type": "제휴 중개"
   },
   "SH-1008": {
@@ -1207,6 +1207,19 @@
    "source": "컨설팅팀"
   },
   {
+   "doc_id": "SUR-SH1007",
+   "title": "점포 실사 보고서 SH-1007",
+   "category": "실사",
+   "class": "public",
+   "date": "2027-06-08",
+   "path": "raw/surveys/SH-1007.scan",
+   "entities": [
+    "SH-1007",
+    "DG-106"
+   ],
+   "source": "컨설팅팀"
+  },
+  {
    "doc_id": "SUR-SH1016",
    "title": "점포 실사 보고서 SH-1016",
    "category": "실사",
@@ -1277,6 +1290,16 @@
    "path": "raw/rules/report_terms.md",
    "entities": [],
    "source": "법무팀"
+  },
+  {
+   "doc_id": "PRIVACY-3P",
+   "title": "개인정보 제3자 제공 안내",
+   "category": "약관",
+   "class": "public",
+   "date": "2027-05-01",
+   "path": "raw/rules/privacy_third_party.html",
+   "entities": [],
+   "source": "개인정보보호팀"
   },
   {
    "doc_id": "RULE-CONSULT",

@@ -229,7 +229,7 @@ class Gen:
                 "keymoney": key, "current_use": cur, "interior": interior, "visibility": vis, "parking": park,
                 "listed_at": (self.anchor - dt.timedelta(days=days)).isoformat(), "agent": agent,
                 "concept_fit": fit, "description": desc, "certified": sid in ("SH-1001", "SH-1005", "SH-1016"),
-                "survey": sid in ("SH-1001", "SH-1002", "SH-1003", "SH-1005", "SH-1016"),
+                "survey": sid in ("SH-1001", "SH-1002", "SH-1003", "SH-1005", "SH-1007", "SH-1016"),
                 "seller_type": "제휴 중개" if not sid.endswith(("5", "8")) else "카픽 직영",
             }
         self.manifest["shops"] = shops
@@ -256,8 +256,9 @@ class Gen:
     def build_survey_scans(self) -> None:
         """카픽 실사관이 현장에서 작성하는 점포 실사 보고서 — mock-scan-v1 형식(두 벌 대조 OCR).
         SH-1001(광교)은 3쪽(동선 평가)이 커피 얼룩으로 훼손 → 판독 불가 → 사람 검토 조건.
+        SH-1007(회기)은 상권 통계가 만료된 대학가 — 실사는 있는데 통계가 오래된 조합(제8조 시연).
         홀수 매물은 1쪽 스캔 노이즈가 커서 1차 OCR 신뢰도 미달 → 2차 OCR 로 복원(폴백 체인 시연)."""
-        for sid in ("SH-1001", "SH-1002", "SH-1003", "SH-1005", "SH-1016"):
+        for sid in ("SH-1001", "SH-1002", "SH-1003", "SH-1005", "SH-1007", "SH-1016"):
             shop = self.manifest["shops"][sid]
             d = self.manifest["districts"][shop["district"]]
             date = (self.anchor - dt.timedelta(days=12 + int(sid[-1]) % 5)).isoformat()
@@ -311,6 +312,8 @@ class Gen:
         self.add("RULE-ANALYSIS", "카페 창업 분석 기준표", "규정", "public", dt.date(2027, 5, 1), "rules/analysis_rule.md", source="품질감사팀")
         self.out("rules/report_terms.md").write_text(REPORT_TERMS, encoding="utf-8")
         self.add("RULE-TERMS", "심화 리포트 이용 약관", "약관", "public", dt.date(2027, 5, 1), "rules/report_terms.md", source="법무팀")
+        self.out("rules/privacy_third_party.html").write_text(PRIVACY_3P, encoding="utf-8")
+        self.add("PRIVACY-3P", "개인정보 제3자 제공 안내", "약관", "public", dt.date(2027, 5, 1), "rules/privacy_third_party.html", source="개인정보보호팀")
         self.out("rules/consulting_standard.md").write_text(CONSULTING_STD, encoding="utf-8")
         self.add("RULE-CONSULT", "컨설팅 작성·고지 준칙", "규정", "internal", dt.date(2027, 5, 1), "rules/consulting_standard.md", source="품질감사팀")
         self.out("rules/startup_cost_guide.md").write_text(COST_GUIDE, encoding="utf-8")
@@ -385,15 +388,15 @@ class Gen:
 
     def build_restricted(self) -> None:
         rows = [["제휴사", "항목", "수수료/조건", "계약"],
-                ["다온은행", "창업자금 대출 연결", "대출 실행액의 0.4%", "NC 계약 갱신 2027-04-11"],
-                ["모카빈", "가맹 상담 연결", "가맹 계약 시 60만 원", "DI 계약 갱신 2027-04-25"]]
+                ["다온은행", "창업자금 대출 연결", "대출 실행액의 0.4%", "DB 계약 갱신 2027-04-11"],
+                ["모카빈", "가맹 상담 연결", "가맹 계약 시 60만 원", "MC 계약 갱신 2027-04-25"]]
         write_xlsx(self.out("confidential/partner_fees.xlsx"), {"제휴 수수료": rows})
         self.add("CONF-FEE", "제휴 수수료 원가표", "원가", "restricted", dt.date(2027, 4, 25), "confidential/partner_fees.xlsx", source="경영지원팀")
         with self.out("confidential/consult_notes.jsonl").open("w", encoding="utf-8", newline="") as f:
             notes = [
-                (12, "C201", "나도전 고객 — 퇴직금 운용이 불안해 보임. 월세 부담을 보수적으로 안내할 것", "김모란"),
-                (6, "C202", "윤소희 고객 — 연남 외에 망원 대안도 함께 보여 주기로 함. 권리금 협상 여지 확인", "김모란"),
-                (4, "C203", "고결 고객 — 을지로 주말 공동화를 본인이 체감했는지 확인 필요", "홍기흥"),
+                (12, "C201", "나도전 고객 — 퇴직금 운용이 불안해 보임. SH-1001 월세 부담을 보수적으로 안내할 것. 후속 상담 연락은 010-2281-4472 로", "김모란"),
+                (6, "C202", "윤소희 고객 — 연남 SH-1002 외에 망원 대안도 함께 보여 주기로 함. 권리금 협상 여지 확인. 안내는 sohee.yoon@example.com 말고 휴대전화로 달라고 하심", "김모란"),
+                (4, "C203", "고결 고객 — SH-1003 을지로 주말 공동화를 본인이 체감했는지 확인 필요. 계약금 환불 계좌 110-42-387291, 주민등록번호 930518-1234567 은 계약서 작성 때 다시 확인", "홍기흥"),
             ]
             for ago, cid, text, staff in notes:
                 date = (self.anchor - dt.timedelta(days=ago)).isoformat()
@@ -468,6 +471,20 @@ REPORT_TERMS = """# 심화 리포트 이용 약관
 
 ## 제4조 (리포트 유효기간)
 심화 리포트의 유효기간은 발행일부터 14일이다. 상권 조건(임대료·공실·신규 입점)은 빠르게 바뀐다.
+"""
+
+PRIVACY_3P = """<html lang="ko"><head><meta charset="utf-8"><title>개인정보 제3자 제공 안내</title></head>
+<body><h1>개인정보 제3자 제공 안내</h1>
+<p>카픽은 고객이 동의한 경우에만 대출·가맹 견적을 위해 제휴사에 최소한의 정보를 제공한다. 동의하지 않아도 분석은 받을 수 있다.</p>
+<h2>다온은행 (창업자금 대출 견적)</h2>
+<p>제공 항목: 대출 희망 금액, 상환 기간, 신용등급 구간, 자금 용도. 이름·연락처·주민등록번호는 제공하지 않는다.</p>
+<p>목적: 창업자금 대출 금리와 월 상환액 견적. 보유 기간: 견적 후 30일.</p>
+<h2>모카빈 (가맹 견적)</h2>
+<p>제공 항목: 희망 컨셉, 점포 평수. 이름·연락처·상권 위치는 제공하지 않는다.</p>
+<p>목적: 가맹비·인테리어·로열티 견적. 보유 기간: 견적 후 30일.</p>
+<h2>제공 내역 확인</h2>
+<p>고객은 내 정보 화면에서 언제 어떤 항목이 어느 회사에 제공되었는지 확인할 수 있다.</p>
+</body></html>
 """
 
 CONSULTING_STD = """# 컨설팅 작성·고지 준칙 (사내)

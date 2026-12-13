@@ -22,8 +22,8 @@ TEMPLATES = {
                      "RETURN s.id, c.name LIMIT 10"),
     "concept_shops": ("MATCH (c:Concept {name: $concept})<-[:FITS]-(s:Shop)-[:IN_DISTRICT]->(d:District) "
                       "RETURN c.name, s.id, d.name, s.rent ORDER BY s.rent LIMIT 20"),
-    "district_brands": ("MATCH (d:District {id: $did})-[:HAS_BRAND]->(b:Brand) "
-                        "RETURN d.name, b.name, b.stores_in ORDER BY b.name LIMIT 20"),
+    "district_brands": ("MATCH (d:District {id: $did})-[r:HAS_BRAND]->(b:Brand) "
+                        "RETURN d.name, b.name, r.stores_in ORDER BY b.name LIMIT 20"),
     "brand_franchisor": ("MATCH (b:Brand {name: $brand})-[:OWNED_BY]->(f:Franchisor) "
                          "RETURN b.name, f.name, f.close_rate, f.stores LIMIT 10"),
     "low_close_brands": ("MATCH (b:Brand)-[:OWNED_BY]->(f:Franchisor) WHERE f.close_rate < 8 "
@@ -68,7 +68,7 @@ def validate(q: str, max_limit: int = 50) -> list[str]:
     if WRITE.search(q):
         problems.append("쓰기·관리 명령은 실행할 수 없습니다")
     problems += [f"스키마에 없는 라벨: {l}" for l in re.findall(r"\(\w*:(\w+)", q) if l not in LABELS]
-    problems += [f"스키마에 없는 관계: {r}" for r in re.findall(r"\[:(\w+)\]", q) if r not in REL_TYPES]
+    problems += [f"스키마에 없는 관계: {r}" for r in re.findall(r"\[[\w\s]*:(\w+)\]", q) if r not in REL_TYPES]
     m = re.search(r"\bLIMIT\s+(\d+)\s*;?\s*$", q, re.I)
     if not m:
         problems.append("LIMIT 이 필요합니다")
@@ -82,7 +82,7 @@ QUERY_RE = re.compile(r"^\s*MATCH\s+(?P<pattern>.+?)(?:\s+WHERE\s+(?P<where>.+?)
                       r"(?:\s+ORDER\s+BY\s+(?P<order>[\w.]+)(?:\s+(?P<dir>ASC|DESC))?)?\s+LIMIT\s+(?P<limit>\d+)\s*;?\s*$",
                       re.I | re.S)
 NODE_RE = re.compile(r"\((\w*)(?::(\w+))?\s*(?:\{([^}]*)\})?\)")
-REL_RE = re.compile(r"(<-|-)\[:(\w+)\](->|-)")
+REL_RE = re.compile(r"(<-|-)\[(?:(\w+)\s*)?:(\w+)\](->|-)")
 NOT_PATH_RE = re.compile(r"^NOT\s+\((\w+)\)(<-|-)\[:(\w+)\](->|-)\((\w+)\)$", re.I)
 COND_RE = re.compile(r"^(\w+)\.(\w+)\s*(>=|<=|<>|=|<|>)\s*(.+)$")
 
@@ -94,6 +94,7 @@ class Step:
     props: dict
     rel: str | None = None       # 앞 노드에서 이 노드로 오는 관계
     forward: bool = True         # True: (앞)-[]->(이 노드), False: (앞)<-[]-(이 노드)
+    rel_var: str | None = None   # 관계 변수 — [r:HAS_BRAND] 의 r. RETURN r.prop 처럼 관계 속성 조회에 쓴다
 
 
 @dataclass
@@ -123,10 +124,10 @@ def _parse_pattern(text: str, params: dict) -> list[Step]:
             r = REL_RE.match(text, pos)
             if not r:
                 raise ValueError(f"관계 구문 오류: {text[pos:pos + 20]}")
-            rel, forward = r.group(2), r.group(3) == "->"
+            rel, forward, rel_var = r.group(3), r.group(4) == "->", r.group(2)
             pos = r.end()
         else:
-            rel, forward = None, True
+            rel, forward, rel_var = None, True, None
         n = NODE_RE.match(text, pos)
         if not n:
             raise ValueError(f"노드 구문 오류: {text[pos:pos + 20]}")
@@ -135,7 +136,7 @@ def _parse_pattern(text: str, params: dict) -> list[Step]:
             for kv in n.group(3).split(","):
                 k, v = kv.split(":", 1)
                 props[k.strip()] = _value(v, params)
-        steps.append(Step(n.group(1), n.group(2), props, rel, forward))
+        steps.append(Step(n.group(1), n.group(2), props, rel, forward, rel_var))
         pos = n.end()
     return steps
 
@@ -173,11 +174,11 @@ def run(graph: KnowledgeGraph, cypher: str, params: dict | None = None, role: st
             return False
         return all(_prop(graph, nid, k) == v for k, v in st.props.items())
 
-    matches: list[tuple[dict, list]] = []
+    matches: list[tuple[dict, dict, list]] = []
 
-    def walk(i: int, bound: dict, used: list):
+    def walk(i: int, bound: dict, ebound: dict, used: list):
         if i == len(steps):
-            matches.append((dict(bound), list(used)))
+            matches.append((dict(bound), dict(ebound), list(used)))
             return
         st = steps[i]
         prev = bound[steps[i - 1].var]
@@ -186,18 +187,24 @@ def run(graph: KnowledgeGraph, cypher: str, params: dict | None = None, role: st
             nxt = e.dst if st.forward else e.src
             if st.var in bound and bound[st.var] != nxt:
                 continue
+            if st.rel_var and st.rel_var in ebound and ebound[st.rel_var] is not e:
+                continue
             if not node_ok(nxt, st):
                 continue
-            had = st.var in bound
+            had, had_rel = st.var in bound, bool(st.rel_var) and st.rel_var in ebound
             bound[st.var] = nxt
-            walk(i + 1, bound, used + [e])
+            if st.rel_var:
+                ebound[st.rel_var] = e
+            walk(i + 1, bound, ebound, used + [e])
             if not had:
                 bound.pop(st.var)
+            if st.rel_var and not had_rel:
+                ebound.pop(st.rel_var)
 
     first = steps[0]
     for nid in graph.nodes:
         if node_ok(nid, first):
-            walk(1, {first.var: nid}, [])
+            walk(1, {first.var: nid}, {}, [])
 
     conds = [c.strip() for c in re.split(r"\s+AND\s+", m.group("where") or "", flags=re.I) if c.strip()]
 
@@ -219,15 +226,15 @@ def run(graph: KnowledgeGraph, cypher: str, params: dict | None = None, role: st
                 ">": left > right, "<": left < right}[op]
 
     try:
-        kept = [(b, u) for b, u in matches if all(holds(b, c) for c in conds)]
+        kept = [(b, eb, u) for b, eb, u in matches if all(holds(b, c) for c in conds)]
     except (ValueError, KeyError, TypeError) as e:
         res.error = str(e)
         return res
-    for bound, used in kept:
+    for bound, ebound, used in kept:
         row = {}
         for c, name in zip(cols, res.columns):
             var, prop = c.split(" AS ")[0].strip().split(".")
-            row[name] = _prop(graph, bound[var], prop)
+            row[name] = ebound[var].props.get(prop) if var in ebound else _prop(graph, bound[var], prop)
         k = tuple(row.values())
         if k not in {tuple(r.values()) for r in res.rows}:
             res.rows.append(row)

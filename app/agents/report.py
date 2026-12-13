@@ -576,7 +576,9 @@ def after_audit(s: S) -> str:
 # ====================================================================== 발행 / 환불 saga
 @node("publish")
 def publish(s: S) -> dict:
-    tok = APPROVAL_TOKENS.pop(s["run_id"], "")
+    # pop 이 아니라 열람 — 발행이 실패하면 같은 승인 토큰(publish+refund 겸용, 60초)으로 환불 saga 가 이어져야 한다.
+    # 정리는 runner.resume 의 finally 가 하고, 토큰 자체는 60초면 만료한다.
+    tok = APPROVAL_TOKENS.get(s["run_id"], "")
     d = s["draft"]
     signer = (s.get("sign_decision") or {}).get("by", "")
     auditor = (s.get("audit_decision") or {}).get("by", "")
