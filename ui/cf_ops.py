@@ -34,8 +34,9 @@ def ops_page() -> None:
                  f'환불 {(ov.get("commerce") or {}).get("refunds", 0)}건<br>GMV {(ov.get("commerce") or {}).get("gmv", 0):,}원 · '
                  f'환불액 {(ov.get("commerce") or {}).get("refunded_won", 0):,}원</p></div>')
             a2a = ov.get("a2a") or {}
+            state_ko = {"closed": "정상", "open": "차단", "half_open": "시험"}
             html(f'<div class="cf-card" style="margin-top:8px"><b>A2A 서킷</b><p style="font-size:.85rem">'
-                 + " · ".join(f"{pid} {v['breaker']['state']}(호출 {v['calls']}·실패 {v['failures']})" for pid, v in a2a.items()) + "</p></div>")
+                 + " · ".join(f"{pid} {state_ko.get(v['breaker'], v['breaker'])}(호출 {v['calls']}·실패 {v['failures']})" for pid, v in a2a.items()) + "</p></div>")
     with tabs[1]:
         g = get("/ops/graph", {}) or {}
         if g:
@@ -53,10 +54,10 @@ def ops_page() -> None:
             html(f'<div class="cf-card"><b>Tool 레지스트리</b> — {len(gw.get("registry", []))}개 Tool · 주체별 분당 {gw.get("per_min")}회</div>')
             for t in gw.get("registry", [])[:24]:
                 risk = pill(t.get("risk", "low"), {"high": "red", "medium": "amber"}.get(t.get("risk"), "gray"))
-                html(f'<div style="font-size:.79rem;padding:2px 0">{risk} <b>{esc(t["name"])}</b> — scope {esc(" ".join(t.get("scopes", []))) or "공개"} · {esc(t.get("server", ""))}</div>')
+                html(f'<div style="font-size:.79rem;padding:2px 0">{risk} <b>{esc(t["tool"])}</b> — scope {esc(t.get("scopes", "") or "공개")} · 승인 {esc(t.get("approval", ""))} · {esc(t.get("description", "")[:40])}</div>')
             att = gw.get("attestation") or {}
             html('<div class="cf-card" style="margin-top:8px"><b>서버 지문(Attestation)</b><p style="font-size:.82rem">'
-                 + " · ".join(f"{k} {'✓' if v.get('trusted') else '✗'}" for k, v in att.items()) + "</p></div>")
+                 + " · ".join(f"{k} {'✓' if v.get('status') == 'trusted' else '✗'}" for k, v in att.items()) + "</p></div>")
             if gw.get("security_events"):
                 html('<div class="cf-card" style="margin-top:8px;border-color:var(--red)"><b>보안 이벤트</b>')
                 for ev in gw["security_events"][:8]:
@@ -67,8 +68,8 @@ def ops_page() -> None:
         for pid, info in (data.get("partners") or {}).items():
             card = info.get("card") or {}
             trust = info.get("trust") or {}
-            html(f'''<div class="cf-card" style="margin-bottom:8px"><b>{esc(info.get("card", {}).get("name", pid) if card else pid)}</b>
-              {pill("서명된 Agent Card", "green") if card else pill("연결 실패", "red")} · 서킷 {pill(info["breaker"]["state"], "green" if info["breaker"]["state"] == "closed" else "red")}
+            html(f'''<div class="cf-card" style="margin-bottom:8px"><b>{esc(card.get("provider") or pid)}</b> <span style="font-size:.78rem;color:var(--muted)">{esc(card.get("name", ""))}</span>
+              {pill("서명된 Agent Card", "green") if card else pill("연결 실패", "red")} · 서킷 {pill({"closed": "정상", "open": "차단", "half_open": "시험"}.get(info["breaker"], info["breaker"]), "green" if info["breaker"] == "closed" else "red")}
               <p style="font-size:.8rem;color:var(--muted);margin-top:5px">계약 {esc(trust.get("contract", ""))} · 보내는 항목: {esc(", ".join(trust.get("allowed_fields", [])))}</p></div>''')
             calls = info.get("calls") or []
             if calls:

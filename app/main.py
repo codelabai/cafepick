@@ -281,7 +281,8 @@ def my_reports(c: Caller = Depends(require("report:read"))):
     out = []
     for r in STORE.reports(_customer(c)):
         run = STORE.get(r["run_id"]) or {}
-        out.append(r | {"status": run.get("status"), "status_label": run.get("status_label"), "awaiting": bool(pending(r["run_id"]))})
+        out.append(r | {"status": run.get("status"), "status_label": run.get("status_label"), "awaiting": bool(pending(r["run_id"])),
+                        "signed_by": _user_name(r.get("signed_by") or ""), "audited_by": _user_name(r.get("audited_by") or "")})
     return {"reports": out}
 
 
