@@ -4,15 +4,14 @@
 인가 서버(:8071)·API(:8070)·제휴사 A2A 2곳(:8072·:8073)이 없으면 boot_api() 가 자식 프로세스로 띄운다(Streamlit Cloud 대응).
 
 구조(일반 커머스 웹사이트와 같다)
-- 랜딩: 헤더 + 히어로·기능·절차·샘플·가격·FAQ 섹션 + 푸터
-- 로그인 / 회원가입: 별도 페이지. 회원가입은 실제로 계정을 만든다(인가 서버 원장)
-- 고객 앱: 상권 탐색 · 점포 상세(심화 리포트 주문·결제) · 내 리포트 · 물어보기 · 마이페이지
+- 랜딩: 상단바 + 히어로(영수증형 리포트 샘플)·지표 띠·서비스·브루잉 절차·컨셉·메뉴 칠판 요금·FAQ·CTA + 푸터
+- 로그인 / 회원가입: 사진 패널 + 폼의 분할 화면. 회원가입은 실제로 계정을 만든다(인가 서버 원장)
+- 고객 앱: 상권 탐색 → 상권 상세 → 점포 상세(심화 리포트 주문·결제) · 진행 · 내 리포트 · 물어보기 · 마이페이지
 - 직원 콘솔: 분석 라인(컨설턴트 서명) · 품질감사 · 상담 큐 · 운영(추적·Gateway·A2A·커머스·비용·품질·Lake)
-반응형은 theme.css 의 미디어 쿼리가 맡는다(모바일에서 그리드가 1열로 실제 재배치).
+디자인: Tailwind 유틸리티(ui/tailwind.css, `npm run build:css` 로 생성) + theme.css(위젯·테마 장식) · Pretendard/Noto Serif KR · Font Awesome · Unsplash.
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -24,10 +23,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.append(str(Path(__file__).resolve().parent))   # 뒤에 붙여야 ui/app.py 가 app 패키지를 가리지 않는다
 
-st.set_page_config(page_title="cafepick · 카페 창업, 데이터로 결정하세요", page_icon="☕", layout="wide")
-st.markdown(f"<style>{(Path(__file__).parent / 'theme.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+st.set_page_config(page_title="cafepick · 카페 창업, 데이터로 결정하세요", page_icon=str(Path(__file__).resolve().parent / "favicon.png"),
+                   layout="wide")
 
-from cf_client import API, AS_URL, BANK_URL, FRANCHISE_URL, api, do_login, get, go, init_state, logout, public, ss, step_up  # noqa: E402
+from cf_client import API, AS_URL, BANK_URL, FRANCHISE_URL, do_login, go, init_state, public, ss  # noqa: E402
+from cf_shared import (CONCEPT_IMG, CONCEPTS, IMG, ZONES, cup, esc, flash, footer, html, icon, load_assets, pill,  # noqa: E402
+                       topbar, unsplash)
+
+load_assets()
 
 
 @st.cache_resource
@@ -107,259 +110,269 @@ def boot_api() -> str:
 BOOT = boot_api()
 init_state()
 
-CUSTOMERS = [("dojeon", "나도전", "퇴직 후 첫 창업 · 예산 1.5억", "브런치 카페 희망 · 경기", "SH-1001"),
-             ("sohee", "윤소희", "20대 디저트 창업 · 예산 8천만", "제과제빵 자격 2종", "SH-1002"),
-             ("gogyeol", "고결", "바리스타 출신 · 예산 6천만", "테이크아웃 전문 · 시프트 매니저 경력", "SH-1003")]
+CUSTOMERS = [("dojeon", "나도전", "퇴직 후 첫 창업 · 예산 1.5억", "브런치 카페 희망 · 경기"),
+             ("sohee", "윤소희", "20대 디저트 창업 · 예산 8천만", "제과제빵 자격 2종"),
+             ("gogyeol", "고결", "바리스타 출신 · 예산 6천만", "테이크아웃 전문 · 시프트 매니저 경력")]
 STAFF = [("kim.cons", "김모란", "consultant", "도심·서부 인증 창업 컨설턴트", "서울 도심·서부 권역 리포트 검토·서명"),
          ("hong.cons", "홍기흥", "consultant", "동부·경기·인천 수석 컨설턴트", "동부·경기·인천 권역 리포트 검토·서명"),
          ("park.qa", "박미금", "auditor", "품질감사", "비추천·과밀·판독 불가 2차 확인 · 감사 로그(step-up)"),
          ("lee.cs", "이오리", "counselor", "고객상담 매니저", "AI 챗에서 넘어온 상담 연결 처리"),
          ("choi.ops", "최강남", "ops", "플랫폼 운영", "실행 추적 · Gateway · A2A · 커머스 saga · 비용 · 품질")]
-NODE_KO = {"plan": "접수·계획", "surveyor": "실사 보고서 판독", "analyst": "상권·유동·트렌드 분석", "financier": "손익 시뮬레이션",
-           "partner": "제휴사 견적(A2A)", "judge": "분석 기준표 계산", "writer": "리포트 작성", "critic": "근거·고지 검증",
-           "sign": "컨설턴트 서명 대기", "publish": "발행", "refund": "환불"}
-
-
-# ======================================================================= 공용 조각
-def esc(x) -> str:
-    return str(x).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def pill(text: str, tone: str = "gray") -> str:
-    return f'<span class="cf-pill {tone}">{esc(text)}</span>'
-
-
-VERDICT_TONE = {"창업 추천": "green", "조건부 추천": "amber", "창업 비추천": "red", "추천": "green", "조건부": "amber", "비추천": "red"}
-STATUS_TONE = {"running": "blue", "paid": "blue", "pending_consultant": "amber", "pending_audit": "amber", "published": "green",
-               "refunded": "red", "reject_failed": "red", "failed": "red", "rejected": "red", "publish_failed": "red"}
-
-
-def vpill(verdict_label: str, score=None) -> str:
-    tone = VERDICT_TONE.get(verdict_label, "gray")
-    return pill(f"{verdict_label} {score}점" if score is not None else verdict_label, tone)
-
-
-def html(x: str) -> None:
-    st.markdown(x, unsafe_allow_html=True)
-
-
-def header() -> None:
-    u = ss.user
-    right = ""
-    if u:
-        right = (f'<a href="#" style="pointer-events:none;color:var(--muted)">{esc(u["name"])} · {esc(u.get("title") or "고객")}</a>')
-    html(f'''<div class="cf-header"><div class="cf-header-in">
-      <div class="cf-logo"><span class="cup">☕</span><span>cafepick<small>CAFE STARTUP INTELLIGENCE</small></span></div>
-      <nav class="cf-nav">{right}</nav></div></div>''')
-
-
-def footer() -> None:
-    html('''<div class="cf-footer"><div class="cf-footer-in">
-      <div><h5>☕ cafepick</h5><p>AI 에이전트가 수집·분석하고, 인증 창업 컨설턴트가 서명하는 카페 창업 상권 분석 플랫폼.<br>
-        모든 수치는 추정치이며 수익을 보장하지 않습니다. (교육용 가상 서비스 · LG CNS AI캠퍼스 MCP Agentic 프로젝트)</p></div>
-      <div><h5>서비스</h5><ul><li>상권 탐색</li><li>심화 리포트</li><li>프랜차이즈 비교</li><li>창업자금 견적</li></ul></div>
-      <div><h5>신뢰 장치</h5><ul><li>컨설턴트 서명 후 발행 100%</li><li>분석 반려 시 전액 환불</li><li>개인정보 최소 제공</li><li>Release Gate 8관문</li></ul></div>
-      <div><h5>제휴</h5><ul><li>다온은행 — 창업자금 대출 견적</li><li>모카빈 — 가맹 견적</li></ul></div>
-      <div class="bottom"><span>© 2027 cafepick by 카픽(가상) · 교육용 데이터이며 실제 상권·점포가 아닙니다</span><span>OAuth 2.1 + PKCE · MCP × 7 · LangGraph</span></div>
-    </div></div>''')
-
-
-def kdate(iso: str) -> str:
-    return f"{iso[:4]}년 {int(iso[5:7])}월 {int(iso[8:10])}일" if len(iso) >= 10 else iso
-
-
-# ======================================================================= 리포트 렌더
-SEC_TITLE = {"summary": "분석 요약", "market": "상권 분석", "simulation": "손익 시뮬레이션 · 초기 투자비", "survey": "점포 실사 보고서",
-             "seller": "중개사 설명(중개사 주장)", "cost": "제휴사 견적", "fit": "나에게 맞는지", "condition": "계약 전에 꼭 확인할 조건",
-             "ask": "임대인·중개사에게 물어볼 질문", "note": "컨설턴트 의견"}
-
-
-def report_html(d: dict, refs: dict | None = None, signed_by: str = "", audited_by: str = "") -> str:
-    refs = refs or d.get("refs", {})
-    vd = d.get("verdict", {})
-    out = ['<div class="cf-doc">']
-    out.append(f'<h2 class="docttl">{esc(d.get("headline", ""))}</h2>')
-    out.append(f'<div class="docmeta">분석 기준일 {kdate(d.get("as_of", ""))} · 점포 {esc(d.get("shop_id", ""))} · 컨셉 {esc(d.get("concept", ""))} · '
-               f'{vpill(vd.get("label", vd.get("verdict", "")), vd.get("score"))}</div>')
-    sim = d.get("simulation") or {}
-    if sim.get("bep_cups"):
-        profit = sim.get("monthly_profit", 0)
-        out.append(f'''<div class="cf-grid c3" style="margin:10px 0 4px">
-          <div class="cf-kpi"><span>예상 판매 / 손익분기</span><b>{sim.get("daily_cups")}잔 / {sim.get("bep_cups")}잔<small style="font-size:.7rem"> /일</small></b></div>
-          <div class="cf-kpi"><span>추정 월매출</span><b>{sim.get("monthly_sales", 0):,}만 원</b></div>
-          <div class="cf-kpi"><span>추정 월손익</span><b style="color:{"var(--green)" if profit >= 0 else "var(--red)"}">{"+" if profit >= 0 else ""}{profit:,}만 원</b></div>
-        </div>''')
-    for key, lines in (d.get("sections") or {}).items():
-        if not lines:
-            continue
-        out.append(f'<h4 class="sec">{SEC_TITLE.get(key, key)}</h4>')
-        for l in lines:
-            cls = "ln" + (" ext" if l.get("external") else "") + (" cond" if l.get("kind") == "condition" else "")
-            txt = esc(l["text"])
-            for r in l.get("refs", []):
-                txt = txt.replace(f"[{r}]", f'<span class="ref">[{r}]</span>')
-            out.append(f'<div class="{cls}">{txt}</div>')
-    out.append(f'<div style="margin-top:16px;font-size:.78rem;color:var(--muted)">{esc(d.get("disclaimer", ""))}</div>')
-    sign_bits = []
-    if signed_by or d.get("edited_by"):
-        sign_bits.append(f"인증 창업 컨설턴트 <b>{esc(signed_by or d.get('edited_by'))}</b> 서명")
-    if audited_by:
-        sign_bits.append(f"품질감사 <b>{esc(audited_by)}</b> 2차 확인")
-    if d.get("report_hash"):
-        sign_bits.append(f'리포트 지문 <span class="cf-hash">{d["report_hash"][:24]}…</span>')
-    if sign_bits:
-        out.append(f'<div class="cf-sign-row">{" · ".join(sign_bits)}</div>')
-    out.append("</div>")
-    return "".join(out)
-
-
-def show_report(d: dict, refs: dict | None = None, signed_by: str = "", audited_by: str = "") -> None:
-    html(report_html(d, refs, signed_by, audited_by))
+CONCEPT_COPY = {"테이크아웃": ("TAKE-OUT", "적은 좌석·빠른 회전. 오피스 아침·점심 피크에 강합니다."),
+                "브런치 카페": ("BRUNCH", "식사 겸업. 주말 가족 동선과 넓은 좌석이 필요합니다."),
+                "디저트 카페": ("DESSERT", "체류 시간이 깁니다. 주말 오후 피크형 상권에 강합니다."),
+                "스페셜티 바": ("SPECIALTY", "원두 경쟁력. 마니아층이 형성된 문화 상권에 강합니다.")}
+FAQ = [("수익을 보장해 주나요?", "아니요. cafepick 은 공개 통계와 실사 자료로 계산한 <b>추정치와 그 근거</b>를 드립니다. 리포트의 모든 숫자에는 출처 배지가 붙고, 수익 보장 표현은 검증 단계(critic)에서 걸러집니다."),
+       ("결제 후 분석이 반려되면 어떻게 되나요?", "약관 제2조에 따라 컨설턴트가 분석을 반려하거나 발행이 실패하면 결제 대금이 <b>자동으로 전액 환불</b>됩니다. 발행된 이후에는 환불되지 않습니다."),
+       ("컨설턴트 서명은 왜 필요한가요?", "AI 초안은 틀릴 수 있습니다. 담당 권역의 인증 창업 컨설턴트가 근거를 검토·서명해야만 발행되고, 비추천·과밀·판독 불가 판정은 품질감사가 한 번 더 확인합니다."),
+       ("제휴사에 제 정보가 넘어가나요?", "동의한 견적만, 계약서에 적힌 항목만 전송됩니다. 이름·연락처는 보내지 않으며 제공 내역은 마이페이지에서 항목 단위로 확인할 수 있습니다."),
+       ("분석은 얼마나 걸리나요?", "AI 에이전트 8개가 병렬로 수행해 수 초~수십 초 안에 초안이 완성됩니다. 이후 컨설턴트 서명까지 마치면 내 리포트에 도착합니다.")]
 
 
 # ======================================================================= 랜딩
 def landing() -> None:
     ov = public("/public/overview", {}) or {}
-    html(f'''<div class="cf-hero"><div class="cf-hero-in">
-      <div>
-        <div class="eyebrow">CAFE STARTUP INTELLIGENCE</div>
-        <h1>카페 창업,<br><em>감</em>이 아니라 <em>데이터</em>로.</h1>
-        <p class="sub">유동인구 · 임대료 부담 · 경쟁 밀도 · 소비 지수를 AI 에이전트가 수집해 손익 시뮬레이션과 손익분기점을 계산하고,
-        <b>인증 창업 컨설턴트가 서명</b>해야만 발행되는 심화 리포트.<br>분석이 반려되면 결제 대금은 자동으로 전액 환불됩니다.</p>
-        <div class="cf-hero-btns"><span id="cta-a"></span><span id="cta-b"></span></div>
-        <div class="cf-hero-stats">
-          <div><b>{ov.get("districts", 12)}</b><span>분석 상권</span></div>
-          <div><b>{ov.get("agents", 8)}</b><span>AI 에이전트</span></div>
-          <div><b>MCP ×{ov.get("mcp_servers", 7)}</b><span>데이터 서버</span></div>
-          <div><b>100%</b><span>컨설턴트 서명 후 발행</span></div>
-        </div>
-      </div>
-      <div class="cf-hero-card">
-        <h4>심화 리포트 샘플</h4>
-        <div class="score-big">87<small>점 · 조건부 추천</small></div>
-        <div class="cf-bar"><i style="width:87%"></i></div>
-        <ul><li>손익분기 하루 29잔 · 예상 판매 47잔</li><li>예상 월손익 +311만 원(추정)</li><li>⚠ 실사 보고서 3쪽 판독 불가 — 원본 확인 조건</li></ul>
-        <div class="sign">인증 창업 컨설턴트 서명 · 품질감사 2차 확인 후 발행</div>
-      </div>
-    </div></div>''')
-    c1, c2, _ = st.columns([1.6, 1.6, 7])
-    with c1:
-        if st.button("상권 둘러보기", type="primary", key="hero_go"):
-            go("explore" if ss.user else "login")
-    with c2:
-        if st.button("무료로 시작하기", key="hero_signup"):
-            go("signup" if not ss.user else "explore")
+    price = int(ov.get("price_won") or 49000)
+    with st.container(key="sec-hero"):
+        left, right = st.columns([1.12, .88], gap="large", vertical_alignment="center")
+        with left:
+            html(f'''<div class="text-white">
+              <span class="cf-pill bg-white/10 text-caramel-light ring-1 ring-white/15">{icon("mug-hot")}CAFE STARTUP INTELLIGENCE</span>
+              <h1 class="mt-5 font-serif text-[2.1rem] font-black leading-[1.22] tracking-tight text-white sm:text-5xl lg:text-[3.6rem]">
+                카페 창업,<br><span class="text-caramel-light">감</span>이 아니라 <span class="text-caramel-light">데이터</span>로.</h1>
+              <p class="mt-5 max-w-xl text-[1.02rem] leading-8 text-[#dccdb9]">유동인구 · 임대료 부담 · 경쟁 밀도 · 소비 지수를 AI 에이전트가 수집해
+                손익분기점까지 계산하고, <b class="text-white">인증 창업 컨설턴트가 서명</b>해야만 발행되는 심화 리포트.
+                분석이 반려되면 결제 대금은 자동으로 전액 환불됩니다.</p></div>''')
+            with st.container(key="hero-cta", horizontal=True):
+                if st.button("상권 둘러보기", type="primary", key="hero_go", icon=":material/storefront:"):
+                    go("login")
+                if st.button("무료로 시작하기", key="hero_signup", icon=":material/arrow_forward:", icon_position="right"):
+                    go("signup")
+            html(f'''<div class="mt-6 grid max-w-xl grid-cols-2 gap-4 border-t border-white/15 pt-6 sm:grid-cols-4">
+              <div><b class="block font-serif text-2xl font-black text-[#f3d9b8]">{ov.get("districts", 12)}</b><span class="text-[.76rem] text-[#c4b39e]">분석 상권</span></div>
+              <div><b class="block font-serif text-2xl font-black text-[#f3d9b8]">{ov.get("shops", 18)}</b><span class="text-[.76rem] text-[#c4b39e]">등록 점포</span></div>
+              <div><b class="block font-serif text-2xl font-black text-[#f3d9b8]">{ov.get("agents", 8)}</b><span class="text-[.76rem] text-[#c4b39e]">AI 에이전트</span></div>
+              <div><b class="block font-serif text-2xl font-black text-[#f3d9b8]">100%</b><span class="text-[.76rem] text-[#c4b39e]">서명 후 발행</span></div></div>''')
+        with right:
+            html(f'''<div class="cf-receipt-wrap"><div class="cf-receipt">
+              <div class="text-center"><div class="font-sans text-lg font-black tracking-[.3em] text-espresso">{icon("mug-hot")} CAFEPICK</div>
+                <div class="mt-1 text-[.7rem] text-muted">심화 리포트 영수증 · SAMPLE</div></div>
+              <div class="dash"></div>
+              <div class="row"><span>ORDER</span><span class="lead"></span><b>#SH-1001</b></div>
+              <div class="row"><span>상권</span><span class="lead"></span><span>광교 신도시 18평</span></div>
+              <div class="row"><span>컨셉</span><span class="lead"></span><span>브런치 카페</span></div>
+              <div class="dash"></div>
+              <div class="row"><span>예상 판매</span><span class="lead"></span><b>47잔/일</b></div>
+              <div class="row"><span>손익분기</span><span class="lead"></span><b>29잔/일</b></div>
+              <div class="row"><span>예상 월손익</span><span class="lead"></span><b class="text-leaf">+311만 원</b></div>
+              <div class="dash"></div>
+              <div class="flex items-center gap-3">{cup(87)}<div><b class="font-sans text-4xl font-black text-espresso">87</b><span class="text-sm">점</span>
+                <div class="text-[.74rem] font-bold text-honey">조건부 추천</div></div>
+                <div class="cf-stamp"><span>인증 컨설턴트</span><b>서명</b><span>품질감사 확인</span></div></div>
+              <div class="mt-3 rounded-md bg-honey-soft px-2.5 py-1.5 text-[.72rem] text-honey">{icon("triangle-exclamation", "mr-1")}실사 3쪽 판독 불가 — 원본 확인 조건</div>
+              <div class="dash"></div>
+              <div class="cf-barcode"></div>
+              <div class="mt-1.5 text-center text-[.66rem] tracking-[.2em] text-muted">THANK YOU · 추정치이며 수익을 보장하지 않습니다</div>
+            </div></div>''')
 
-    html('''<div class="cf-sec" id="features"><div class="cf-wrap">
-      <div class="cf-sec-head"><div class="eyebrow">WHY CAFEPICK</div><h2>창업 실패의 이유는 대부분 입지입니다</h2>
-        <p>감에 의존한 입지 선택, 중개사의 장밋빛 설명, 읽기 어려운 통계. cafepick 은 데이터를 모아 사람이 검증한 결론만 드립니다.</p></div>
-      <div class="cf-grid">
-        <div class="cf-card"><div class="ic">📊</div><h3>손익 시뮬레이션</h3><p>유동인구 × 컨셉 포착률 × 가시성으로 하루 판매량을 추정하고, 고정비·재료비를 반영한 월손익과 손익분기점(잔/일)을 계산합니다.</p></div>
-        <div class="cf-card"><div class="ic">🏪</div><h3>경쟁·밀도 분석</h3><p>반경 300m 카페 수와 상권 유형으로 밀도를 판정합니다. 과밀 상권에서의 '성업 중'이라는 말은 치열한 경쟁의 뜻이기도 합니다.</p></div>
-        <div class="cf-card"><div class="ic">✍️</div><h3>컨설턴트 서명제</h3><p>AI 가 쓰고 인증 창업 컨설턴트가 서명합니다. 비추천·판독 불가 판정은 품질감사가 한 번 더 확인합니다. 서명 없는 리포트는 발행되지 않습니다.</p></div>
-        <div class="cf-card"><div class="ic">💸</div><h3>반려 시 전액 환불</h3><p>컨설턴트가 분석을 반려하거나 발행이 실패하면 결제 대금이 자동으로 전액 환불됩니다. 리포트가 발행되기까지 돈은 묶여 있을 뿐입니다.</p></div>
-      </div></div></div>''')
+    ticker = ["유동인구 곡선", "임대료 부담률", "반경 300m 카페 밀도", "소비 지수", "손익분기점(잔/일)", "실사 보고서 OCR", "중개사 주장 대조",
+              "컨설턴트 서명", "품질감사 2차", "반려 시 전액 환불"]
+    items = "".join(f'<span class="inline-flex items-center gap-2.5">{icon("mug-saucer", "text-caramel")}{t}</span>' for t in ticker * 2)
+    html(f'<div class="border-b border-line bg-paper py-4 text-[.92rem] font-semibold text-bean"><div class="cf-marquee"><div class="track">{items}</div></div></div>')
 
-    html('''<div class="cf-sec alt"><div class="cf-wrap">
-      <div class="cf-sec-head"><div class="eyebrow">HOW IT WORKS</div><h2>주문에서 서명까지, 4단계</h2></div>
-      <div class="cf-steps">
-        <div class="cf-step"><h4>점포 고르기</h4><p>상권 탐색에서 유동인구·밀도·트렌드를 비교하고 마음에 드는 점포를 고릅니다. 둘러보기는 무료입니다.</p></div>
-        <div class="cf-step"><h4>심화 리포트 주문</h4><p>컨셉을 정해 주문하면 AI 에이전트 8개가 실사 보고서 판독·상권 분석·손익 시뮬레이션을 병렬로 수행합니다.</p></div>
-        <div class="cf-step"><h4>컨설턴트 서명</h4><p>작성된 초안은 근거·고지 검증(critic)을 거쳐 담당 권역 컨설턴트가 검토하고 서명합니다. 필요하면 수정·재작성·반려합니다.</p></div>
-        <div class="cf-step"><h4>발행·환불 보장</h4><p>서명된 리포트만 내 함에 도착합니다. 반려되면 약관대로 결제 대금이 자동 환불됩니다.</p></div>
-      </div></div></div>''')
+    html(f'''<section id="features" class="cf-section">
+      <div class="mx-auto max-w-2xl text-center"><div class="cf-eyebrow">WHY CAFEPICK</div>
+        <h2 class="cf-title mt-3 text-[1.75rem] md:text-[2.4rem]">창업 실패의 이유는 대부분 입지입니다</h2>
+        <p class="mt-4 text-muted">감에 의존한 입지 선택, 중개사의 장밋빛 설명, 읽기 어려운 통계.<br class="hidden md:block">
+          cafepick 은 데이터를 모아 사람이 검증한 결론만 드립니다.</p></div>
+      <div class="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2">
+        <div class="relative min-h-[300px] overflow-hidden rounded-3xl md:col-span-2 lg:row-span-2">
+          <img src="{unsplash(IMG["bento"], 1100, 900)}" alt="라테 아트" class="absolute inset-0 h-full w-full object-cover" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-espresso via-espresso/50 to-transparent"></div>
+          <div class="absolute bottom-0 p-7 text-white"><span class="cf-pill bg-caramel text-white">{icon("chart-line")}손익 시뮬레이션</span>
+            <h3 class="mt-3 font-serif text-2xl font-bold">하루 몇 잔을 팔아야 남을까?</h3>
+            <p class="mt-2 max-w-md text-sm leading-7 text-[#e8dccb]">유동인구 × 컨셉 포착률 × 가시성으로 하루 판매량을 추정하고,
+              고정비·재료비를 반영한 월손익과 손익분기점(잔/일)을 계산합니다.</p></div></div>
+        <div class="cf-card cf-card-hover"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-caramel/15 text-caramel-dark">{icon("store")}</span>
+          <h3 class="mt-4 font-bold text-espresso">경쟁·밀도 분석</h3><p class="mt-2 text-sm leading-7 text-muted">반경 300m 카페 수와 상권 유형으로 밀도를 판정합니다. 과밀 상권의 '성업 중'은 치열한 경쟁의 다른 말입니다.</p></div>
+        <div class="cf-card cf-card-hover"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-caramel/15 text-caramel-dark">{icon("signature")}</span>
+          <h3 class="mt-4 font-bold text-espresso">컨설턴트 서명제</h3><p class="mt-2 text-sm leading-7 text-muted">AI 가 쓰고 인증 창업 컨설턴트가 서명합니다. 서명 없는 리포트는 발행되지 않습니다.</p></div>
+        <div class="cf-card cf-card-hover"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-caramel/15 text-caramel-dark">{icon("magnifying-glass-chart")}</span>
+          <h3 class="mt-4 font-bold text-espresso">실사·중개사 대조</h3><p class="mt-2 text-sm leading-7 text-muted">점포 실사 보고서를 판독하고, 중개사 설명은 '주장'으로 분리해 데이터와 대조합니다.</p></div>
+        <div class="cf-card cf-card-hover"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-leaf-soft text-leaf">{icon("rotate-left")}</span>
+          <h3 class="mt-4 font-bold text-espresso">반려 시 전액 환불</h3><p class="mt-2 text-sm leading-7 text-muted">분석이 반려되거나 발행이 실패하면 결제 대금이 자동으로 전액 환불됩니다.</p></div>
+      </div></section>''')
 
-    html(f'''<div class="cf-sec"><div class="cf-wrap">
-      <div class="cf-sec-head"><div class="eyebrow">PRICING</div><h2>심화 리포트 한 편, {settings_price():,}원</h2>
-        <p>창업에 수천만 원을 걸기 전, 입지 검증에 쓰는 가장 작은 비용.</p></div>
-      <div class="cf-price"><div class="tag">심화 리포트</div>
-        <div class="amount">{settings_price():,}<small> 원 / 점포 1곳</small></div>
-        <ul>
-          <li>상권 통계 · 유동인구 곡선 · 소비 지수 분석</li>
-          <li>손익 시뮬레이션 · 손익분기점 · 초기 투자비</li>
-          <li>점포 실사 보고서 판독(스캔 OCR) · 판독 불가 고지</li>
-          <li>중개사 주장과 데이터의 대조 — 과장 광고 걸러내기</li>
-          <li>인증 창업 컨설턴트 서명 · 필요시 품질감사 2차</li>
-          <li>제휴 견적(선택): 다온은행 창업자금 · 모카빈 가맹</li>
-          <li class="no">수익 보장은 없습니다 — 추정치와 근거를 드릴 뿐입니다</li>
-        </ul>
-        <div class="cf-refund-note"><b>약관 제2조.</b> 컨설턴트가 분석을 반려하거나 발행이 실패하면 전액 자동 환불. 리포트가 발행된 후에는 환불되지 않습니다.</div>
-      </div></div></div>''')
-    footer()
+    steps = [("store", "STEP 01", "원두 고르듯, 점포 고르기", "상권 탐색에서 유동인구·밀도·트렌드를 비교하고 마음에 드는 점포를 고릅니다. 둘러보기는 무료입니다."),
+             ("gears", "STEP 02", "8개 에이전트가 추출", "실사 보고서 판독·상권 분석·손익 시뮬레이션·제휴 견적을 AI 에이전트가 병렬로 수행합니다."),
+             ("signature", "STEP 03", "컨설턴트의 테이스팅", "근거·고지 검증(critic)을 거친 초안을 담당 권역 컨설턴트가 검토·서명합니다. 필요하면 재작성·반려합니다."),
+             ("mug-hot", "STEP 04", "따뜻하게 서빙", "서명된 리포트만 내 함에 도착합니다. 반려되면 약관대로 결제 대금이 자동 환불됩니다.")]
+    cards = "".join(f'''<div class="relative text-center"><span class="relative z-[1] mx-auto flex h-[68px] w-[68px] items-center justify-center rounded-full border-4 border-cream bg-espresso text-xl text-caramel-light shadow-lift">{icon(ic)}</span>
+        <div class="mt-4 text-[.7rem] font-bold tracking-[.2em] text-caramel-dark">{no}</div><h3 class="mt-1 font-serif text-lg font-bold text-espresso">{t}</h3>
+        <p class="mx-auto mt-2 max-w-[260px] text-sm leading-7 text-muted">{d}</p></div>''' for ic, no, t, d in steps)
+    html(f'''<div class="bg-paper"><section id="how" class="cf-section">
+      <div class="mx-auto max-w-2xl text-center"><div class="cf-eyebrow">HOW IT WORKS</div>
+        <h2 class="cf-title mt-3 text-[1.75rem] md:text-[2.4rem]">주문에서 서명까지, 한 잔의 브루잉처럼</h2></div>
+      <div class="cf-brew mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">{cards}</div></section></div>''')
 
+    concept_cards = "".join(f'''<div class="group relative h-[340px] overflow-hidden rounded-3xl shadow-soft">
+        <img src="{unsplash(CONCEPT_IMG[c], 700, 900)}" alt="{c}" class="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy">
+        <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
+        <div class="absolute bottom-0 p-6 text-white"><div class="text-[.68rem] font-bold tracking-[.25em] text-caramel-light">{CONCEPT_COPY[c][0]}</div>
+          <h3 class="mt-1 font-serif text-xl font-bold">{c}</h3><p class="mt-2 text-[.83rem] leading-6 text-[#e5d9c8]">{CONCEPT_COPY[c][1]}</p></div></div>''' for c in CONCEPTS)
+    html(f'''<section id="concepts" class="cf-section">
+      <div class="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div class="max-w-xl"><div class="cf-eyebrow">CONCEPT FIT</div>
+          <h2 class="cf-title mt-3 text-[1.75rem] md:text-[2.4rem]">같은 점포도, 컨셉이 바뀌면<br>점수가 바뀝니다</h2></div>
+        <div class="cf-card max-w-sm !p-4 text-sm"><div class="font-bold text-espresso">{icon("lightbulb", "mr-1.5 text-caramel")}을지로 SH-1003 실측</div>
+          <div class="mt-2 flex items-center justify-between"><span>테이크아웃</span>{pill("창업 추천 82점", "green")}</div>
+          <div class="mt-1.5 flex items-center justify-between"><span>디저트 카페</span>{pill("창업 비추천 57점", "red")}</div></div></div>
+      <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{concept_cards}</div></section>''')
 
-def settings_price() -> int:
-    return 49000
+    menu = ["상권 통계 · 유동인구 곡선 · 소비 지수", "손익 시뮬레이션 · 손익분기점 · 초기 투자비", "점포 실사 보고서 판독(스캔 OCR)",
+            "중개사 주장과 데이터의 대조", "인증 창업 컨설턴트 서명 · 필요시 품질감사", "제휴 견적(선택) — 다온은행 · 모카빈"]
+    menu_html = "".join(f'<li class="flex items-center gap-3 py-1.5">{icon("check", "text-caramel-light")}<span>{m}</span></li>' for m in menu)
+    html(f'''<div class="bg-foam"><section id="pricing" class="cf-section">
+      <div class="mx-auto max-w-2xl text-center"><div class="cf-eyebrow">PRICING</div>
+        <h2 class="cf-title mt-3 text-[1.75rem] md:text-[2.4rem]">오늘의 메뉴는 단 하나</h2>
+        <p class="mt-4 text-muted">창업에 수천만 원을 걸기 전, 입지 검증에 쓰는 가장 작은 비용.</p></div>
+      <div class="mx-auto mt-12 grid max-w-5xl items-stretch gap-6 lg:grid-cols-[1.25fr_1fr]">
+        <div class="cf-board px-7 py-8 md:px-10">
+          <div class="chalk text-center text-5xl leading-none text-caramel-light">Today's Menu</div>
+          <div class="mt-6 flex items-end gap-3"><span class="chalk text-[2.1rem] leading-none">심화 리포트</span><span class="leader"></span>
+            <span class="chalk text-[2.6rem] leading-none text-white">{price:,}<small class="text-2xl"> 원</small></span></div>
+          <div class="chalk mt-1 text-right text-xl text-[#cfc6b6]">점포 1곳 기준 · 부가세 포함</div>
+          <ul class="mt-6 border-t border-dashed border-white/25 pt-5 text-[.92rem] text-[#ece5d8]">{menu_html}</ul>
+          <div class="chalk mt-5 text-center text-2xl text-[#e6a99e]">※ 수익 보장은 없습니다 — 추정치와 근거를 드릴 뿐!</div></div>
+        <div class="flex flex-col gap-4">
+          <div class="cf-card flex-1"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-leaf-soft text-leaf">{icon("shield-heart")}</span>
+            <h3 class="mt-4 font-bold text-espresso">반려 시 100% 자동 환불</h3>
+            <p class="mt-2 text-sm leading-7 text-muted"><b class="text-bean">약관 제2조.</b> 컨설턴트가 분석을 반려하거나 발행이 실패하면 전액 자동 환불됩니다.
+              리포트가 발행된 후에는 환불되지 않습니다.</p></div>
+          <div class="cf-card flex-1"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-soft text-sky">{icon("handshake")}</span>
+            <h3 class="mt-4 font-bold text-espresso">제휴 견적은 동의할 때만</h3>
+            <p class="mt-2 text-sm leading-7 text-muted">다온은행 창업자금·모카빈 가맹 견적은 선택입니다. 계약상 항목만 전송되며, 카페픽은 제휴사 연결로 수수료를 받습니다.</p></div>
+        </div></div></section></div>''')
+
+    faq = "".join(f'''<details class="group py-1"><summary class="flex items-center justify-between gap-4 py-4 text-[1rem] font-bold text-espresso">
+        <span>{q}</span>{icon("plus", "text-caramel")}</summary><p class="pb-5 pr-8 text-sm leading-7 text-muted">{a}</p></details>''' for q, a in FAQ)
+    html(f'''<section id="faq" class="cf-section"><div class="grid gap-10 lg:grid-cols-[1fr_1.6fr]">
+      <div><div class="cf-eyebrow">FAQ</div><h2 class="cf-title mt-3 text-[1.75rem] md:text-[2.4rem]">자주 묻는 질문</h2>
+        <p class="mt-4 text-muted">더 궁금한 점은 로그인 후 '물어보기'에서 AI 상담 또는 상담원 연결로 해결하세요.</p></div>
+      <div class="cf-faq">{faq}</div></div></section>''')
+
+    with st.container(key="sec-cta"):
+        html('''<div class="mx-auto max-w-2xl text-center text-white"><h2 class="font-serif text-[1.7rem] font-bold text-white md:text-4xl">
+          계약서에 도장 찍기 전에,<br>데이터 한 잔 하고 가세요.</h2>
+          <p class="mt-4 text-[#dccdb9]">가입은 무료이고, 상권 둘러보기에는 비용이 들지 않습니다.</p></div>''')
+        with st.container(key="cta-btns", horizontal=True):
+            if st.button("무료로 시작하기", type="primary", key="cta_signup", icon=":material/rocket_launch:"):
+                go("signup")
+            if st.button("시연 계정으로 로그인", key="cta_login"):
+                go("login")
 
 
 # ======================================================================= 인증 페이지
+def auth_visual(photo: str, eyebrow: str, quote: str, sub: str) -> None:
+    html(f'''<div class="relative hidden min-h-[640px] overflow-hidden rounded-[28px] shadow-lift md:block">
+      <img src="{unsplash(photo, 1000, 1300)}" alt="" class="absolute inset-0 h-full w-full object-cover">
+      <div class="absolute inset-0 bg-gradient-to-t from-espresso via-espresso/40 to-espresso/10"></div>
+      <div class="absolute left-8 top-8">{pill("cafepick", "glass", "mug-hot")}</div>
+      <div class="absolute bottom-0 p-9 text-white"><div class="text-[.7rem] font-bold tracking-[.25em] text-caramel-light">{eyebrow}</div>
+        <p class="mt-3 font-serif text-[1.65rem] font-bold leading-snug">{quote}</p><p class="mt-3 text-sm leading-7 text-[#e5d9c8]">{sub}</p></div></div>''')
+
+
+def auth_head(eyebrow: str, title: str, desc: str) -> None:
+    html(f'''<div class="pb-1"><div class="cf-eyebrow">{eyebrow}</div><h1 class="cf-title mt-2 text-[2rem]">{title}</h1>
+      <p class="mt-2 text-sm text-muted">{desc}</p></div>''')
+
+
+def account_row(key: str, name: str, badge: str, desc: str, btn_key: str) -> bool:
+    """시연 계정 한 줄 — 카드 안에 '입장' 버튼이 같이 들어간다."""
+    with st.container(key=f"acct-{key}", horizontal=True, vertical_alignment="center"):
+        html(f'''<div class="flex items-center gap-3"><span class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-foam font-bold text-caramel-dark">{esc(name[:1])}</span>
+          <div class="min-w-0 leading-snug"><div class="flex flex-wrap items-center gap-1.5"><b class="text-espresso">{esc(name)}</b>{pill(badge, "caramel")}</div>
+          <div class="truncate text-[.78rem] text-muted">{esc(desc)}</div></div></div>''')
+        return st.button("입장", key=btn_key, type="primary", icon=":material/login:")
+
+
 def login_page() -> None:
-    html('''<div class="cf-sec"><div class="cf-wrap" style="max-width:520px">
-      <div class="cf-sec-head"><div class="eyebrow">SIGN IN</div><h2>로그인</h2><p>OAuth 2.1 인가 코드 + PKCE(S256) + OIDC 로 안전하게.</p></div></div></div>''')
-    tab1, tab2 = st.tabs(["고객", "임직원"])
-    with tab1:
-        html('<div class="cf-card" style="padding:14px 18px;margin-bottom:10px"><b style="font-size:.9rem">시연 계정</b><p style="font-size:.82rem;margin-top:4px">비밀번호는 모두 <code>demo1234</code>. 회원가입으로 만든 계정도 로그인할 수 있습니다.</p></div>')
-        for uname, name, desc, extra, shop in CUSTOMERS:
-            c1, c2 = st.columns([4, 1.2])
-            with c1:
-                html(f'<div class="cf-card" style="padding:12px 16px"><b>{name}</b> <span style="color:var(--muted);font-size:.83rem">{desc} · {extra}</span></div>')
-            with c2:
-                if st.button("입장", key=f"in_{uname}", type="primary"):
-                    if do_login(uname, "customer"):
+    with st.container(key="pg-auth"):
+        vis, form = st.columns([1, 1.08], gap="large")
+        with vis:
+            auth_visual(IMG["login"], "WELCOME BACK", "좋은 자리는<br>데이터가 먼저 압니다.", "인가 코드 + PKCE(S256) + OIDC 로 안전하게 로그인합니다.")
+        with form:
+            auth_head("SIGN IN", "로그인", "시연 계정으로 바로 입장하거나, 가입한 아이디로 로그인하세요.")
+            tab1, tab2 = st.tabs(["고객", "임직원"])
+            with tab1:
+                html(f'<div class="rounded-xl bg-honey-soft px-4 py-2.5 text-[.82rem] text-honey">{icon("key", "mr-1.5")}'
+                     '시연 계정 비밀번호는 모두 <code class="rounded bg-white/70 px-1.5 font-mono">demo1234</code> 입니다.</div>')
+                for uname, name, desc, extra in CUSTOMERS:
+                    if account_row(uname, name, "고객", f"{desc} · {extra}", f"in_{uname}") and do_login(uname, "customer"):
                         go("explore")
-        html('<div style="margin:14px 0 4px;font-size:.85rem;color:var(--muted)">또는 가입한 아이디로</div>')
-        idv = st.text_input("아이디", key="login_id", placeholder="영문 소문자 3~20자")
-        pwv = st.text_input("비밀번호", type="password", key="login_pw")
-        if st.button("로그인", key="login_btn", type="primary"):
-            if do_login(idv.strip().lower(), "customer", password=pwv):
-                go("explore")
-        if st.button("아직 회원이 아니라면 — 회원가입", key="to_signup"):
-            go("signup")
-    with tab2:
-        for uname, name, role, title, desc in STAFF:
-            c1, c2 = st.columns([4, 1.2])
-            with c1:
-                html(f'<div class="cf-card" style="padding:12px 16px"><b>{name}</b> <span class="cf-pill gray">{title}</span><p style="font-size:.82rem;color:var(--muted);margin:4px 0 0">{desc}</p></div>')
-            with c2:
-                if st.button("입장", key=f"st_{uname}", type="primary"):
-                    if do_login(uname, role):
+                html('<div class="flex items-center gap-3 py-2 text-[.78rem] text-muted"><span class="h-px flex-1 bg-line"></span>또는 아이디로 로그인<span class="h-px flex-1 bg-line"></span></div>')
+                with st.form("login_form", border=False):
+                    idv = st.text_input("아이디", key="login_id", placeholder="영문 소문자 3~20자", icon=":material/person:")
+                    pwv = st.text_input("비밀번호", type="password", key="login_pw", icon=":material/lock:")
+                    sent = st.form_submit_button("로그인", key="login_btn", type="primary", width="stretch")
+                if sent:
+                    if not idv.strip() or not pwv:
+                        st.warning("아이디와 비밀번호를 입력하세요")
+                    elif do_login(idv.strip().lower(), "customer", password=pwv):
+                        go("explore")
+                if st.button("아직 회원이 아니신가요? 회원가입", key="to_signup", type="tertiary", icon=":material/person_add:"):
+                    go("signup")
+            with tab2:
+                for uname, name, role, title, desc in STAFF:
+                    if account_row(uname, name, title, desc, f"st_{uname}") and do_login(uname, role):
                         go("console")
     footer()
 
 
 def signup_page() -> None:
-    html('''<div class="cf-sec"><div class="cf-wrap" style="max-width:560px">
-      <div class="cf-sec-head"><div class="eyebrow">SIGN UP</div><h2>회원가입</h2>
-      <p>실제로 계정이 만들어집니다 — 인가 서버 원장에 해시로만 저장되고, 바로 로그인해 주문까지 할 수 있습니다.</p></div></div></div>''')
-    with st.form("signup_form"):
-        idv = st.text_input("아이디", placeholder="영문 소문자·숫자·._- 3~20자")
-        pw1 = st.text_input("비밀번호 (8자 이상)", type="password")
-        pw2 = st.text_input("비밀번호 확인", type="password")
-        name = st.text_input("이름")
-        budget = st.number_input("창업 예산(만 원)", min_value=1000, max_value=200000, value=10000, step=500)
-        concept = st.selectbox("희망 컨셉", ["테이크아웃", "브런치 카페", "디저트 카페", "스터디 카페"])
-        zones = st.multiselect("희망 권역(복수 선택)", ["도심", "서부", "동부", "경기", "인천"])
-        ok = st.form_submit_button("가입하고 시작하기", type="primary")
-    if ok:
-        if pw1 != pw2:
-            st.error("비밀번호가 서로 다릅니다")
-        elif len(pw1) < 8:
-            st.error("비밀번호는 8자 이상이어야 합니다")
-        else:
-            try:
-                r = httpx.post(f"{API}/signup", json={"username": idv.strip().lower(), "password": pw1, "name": name.strip(),
-                                                      "budget": int(budget), "concept": concept, "hope_zones": zones}, timeout=10)
-                if r.status_code == 200:
-                    st.success(f"가입 완료 — {r.json()['name']}님, 로그인합니다")
-                    if do_login(idv.strip().lower(), "customer", password=pw1):
-                        go("explore")
+    with st.container(key="pg-auth"):
+        vis, form = st.columns([1, 1.08], gap="large")
+        with vis:
+            auth_visual(IMG["signup"], "JOIN CAFEPICK", "첫 카페의 첫 잔,<br>함께 계산해 드릴게요.", "가입은 무료입니다. 비밀번호는 인가 서버 원장에 해시로만 저장됩니다.")
+        with form:
+            auth_head("SIGN UP", "회원가입", "실제로 계정이 만들어지고, 바로 로그인해 주문까지 할 수 있습니다.")
+            with st.form("signup_form", border=False):
+                c1, c2 = st.columns(2)
+                idv = c1.text_input("아이디", placeholder="영문 소문자·숫자·._- 3~20자", icon=":material/person:")
+                name = c2.text_input("이름", placeholder="2~20자", icon=":material/badge:")
+                c3, c4 = st.columns(2)
+                pw1 = c3.text_input("비밀번호 (8자 이상)", type="password", icon=":material/lock:")
+                pw2 = c4.text_input("비밀번호 확인", type="password", icon=":material/lock:")
+                c5, c6 = st.columns(2)
+                budget = c5.number_input("창업 예산(만 원)", min_value=1000, max_value=200000, value=10000, step=500)
+                concept = c6.selectbox("희망 컨셉", CONCEPTS)
+                zones = st.multiselect("희망 권역(복수 선택)", ZONES, placeholder="권역을 선택하세요")
+                ok = st.form_submit_button("가입하고 시작하기", type="primary", width="stretch", icon=":material/rocket_launch:")
+            if ok:
+                uid = idv.strip().lower()
+                if pw1 != pw2:
+                    st.error("비밀번호가 서로 다릅니다")
+                elif len(pw1) < 8:
+                    st.error("비밀번호는 8자 이상이어야 합니다")
+                elif len(name.strip()) < 2:
+                    st.error("이름을 2자 이상 입력하세요")
                 else:
-                    detail = r.json().get("detail", {})
-                    st.error("가입 실패 — " + (detail.get("error_description", str(detail)) if isinstance(detail, dict) else str(detail)))
-            except httpx.HTTPError as e:
-                st.error(f"서버 연결 실패 — {e}")
-    if st.button("← 로그인으로"):
-        go("login")
+                    try:
+                        r = httpx.post(f"{API}/signup", json={"username": uid, "password": pw1, "name": name.strip(),
+                                                              "budget": int(budget), "concept": concept, "hope_zones": zones}, timeout=10)
+                        if r.status_code == 200:
+                            st.success(f"가입 완료 — {r.json()['name']}님, 로그인합니다")
+                            if do_login(uid, "customer", password=pw1):
+                                go("explore")
+                        else:
+                            detail = r.json().get("detail", {})
+                            if isinstance(detail, list):    # pydantic 검증 오류(아이디 형식 등)
+                                detail = "입력 형식을 확인하세요 — " + ", ".join(str(e.get("loc", ["", ""])[-1]) for e in detail)
+                            st.error("가입 실패 — " + (detail.get("error_description", str(detail)) if isinstance(detail, dict) else str(detail)))
+                    except httpx.HTTPError as e:
+                        st.error(f"서버 연결 실패 — {e}")
+            if st.button("이미 계정이 있으신가요? 로그인", key="to_login", type="tertiary", icon=":material/login:"):
+                go("login")
     footer()
 
 
@@ -368,40 +381,22 @@ from cf_pages import chat_page, explore_page, mypage, progress_page, reports_pag
 from cf_staff import auditq_page, console_page, tickets_page  # noqa: E402
 from cf_ops import ops_page  # noqa: E402
 
-
-def anon_nav() -> None:
-    """비로그인 헤더의 우측 버튼 — html 앵커는 Streamlit 액션을 못 부르므로 버튼으로."""
-    cols = st.columns([6.4, 1.2, 1.5])
-    with cols[1]:
-        if st.button("로그인", key="top_login"):
-            go("login")
-    with cols[2]:
-        if st.button("무료로 시작하기", key="top_signup", type="primary"):
-            go("signup")
+CUSTOMER_PAGES = {"explore": explore_page, "shop": shop_page, "progress": progress_page, "reports": reports_page,
+                  "chat": chat_page, "mypage": mypage}
+STAFF_PAGES = {"console": console_page, "auditq": auditq_page, "tickets": tickets_page, "ops": ops_page}
 
 
 def router() -> None:
-    header()
+    if ss.user and ss.page in ("landing", "login", "signup"):
+        ss.page = "explore" if ss.user["role"] == "customer" else "console"
+    topbar()
     if not ss.user:
-        if ss.page == "login":
-            login_page()
-        elif ss.page == "signup":
-            signup_page()
-        else:
-            anon_nav()
-            landing()
+        {"login": login_page, "signup": signup_page}.get(ss.page, lambda: (landing(), footer()))()
         return
-    role = ss.user["role"]
-    page = ss.page or ("explore" if role == "customer" else "console")
-    if role == "customer":
-        {"explore": explore_page, "shop": shop_page, "progress": progress_page, "reports": reports_page,
-         "chat": chat_page, "mypage": mypage}.get(page, explore_page)()
-    else:
-        {"console": console_page, "auditq": auditq_page, "tickets": tickets_page, "ops": ops_page}.get(page, console_page)()
+    pages = CUSTOMER_PAGES if ss.user["role"] == "customer" else STAFF_PAGES
+    with st.container(key="pg-app"):
+        flash()
+        pages.get(ss.page, next(iter(pages.values())))()
 
 
-if ss.user and ss.page in ("landing", "login", "signup"):
-    ss.page = "explore" if ss.user["role"] == "customer" else "console"
 router()
-
-

@@ -857,7 +857,7 @@
    "description": "판교 테크노밸리 정문 앞, 출근 동선에 정확히 걸리는 1층. 대기업 상주 인원만 3만 명입니다.",
    "certified": true,
    "survey": true,
-   "seller_type": "카픽 직영"
+   "seller_type": "카페픽 직영"
   },
   "SH-1006": {
    "id": "SH-1006",
@@ -917,7 +917,7 @@
    "description": "광교 신도시 상권 주거형 점포. 1층 10평, 현재 잡화 영업 중. 임대 조건 협의 가능.",
    "certified": false,
    "survey": false,
-   "seller_type": "카픽 직영"
+   "seller_type": "카페픽 직영"
   },
   "SH-1009": {
    "id": "SH-1009",
@@ -1057,7 +1057,7 @@
    "description": "을지로입구 상권 오피스형 점포. 1층 9평, 현재 편의점 영업 중. 임대 조건 협의 가능.",
    "certified": false,
    "survey": false,
-   "seller_type": "카픽 직영"
+   "seller_type": "카페픽 직영"
   },
   "SH-1016": {
    "id": "SH-1016",
@@ -1117,7 +1117,7 @@
    "description": "망원시장 상권 문화형 점포. 1층 7평, 현재 카페 영업 중. 임대 조건 협의 가능.",
    "certified": false,
    "survey": false,
-   "seller_type": "카픽 직영"
+   "seller_type": "카페픽 직영"
   }
  },
  "concepts": {

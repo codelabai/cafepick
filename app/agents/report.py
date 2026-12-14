@@ -226,7 +226,7 @@ def _line(kind: str, text: str, refs: list[str], external: bool = False, **extra
 
 
 def _ref_chunk(c: dict) -> dict:
-    return {"id": c["chunk_id"], "kind": "doc", "source": c.get("source", "카픽"), "class": c.get("class", "public"),
+    return {"id": c["chunk_id"], "kind": "doc", "source": c.get("source", "카페픽"), "class": c.get("class", "public"),
             "title": c.get("title", ""), "date": c.get("date", ""), "text": c.get("text", ""), "external": False}
 
 
@@ -244,7 +244,7 @@ def writer(s: S) -> dict:
     concept = s.get("concept", "")
     refs: dict[str, dict] = {}
     lst_ref = f"SHP-{sh['id']}"
-    refs[lst_ref] = {"id": lst_ref, "kind": "listing", "source": "카픽 점포 페이지", "class": "public", "title": f"{sh['id']} 매물 정보",
+    refs[lst_ref] = {"id": lst_ref, "kind": "listing", "source": "카페픽 점포 페이지", "class": "public", "title": f"{sh['id']} 매물 정보",
                      "date": sh["listed_at"], "text": f"보증금 {sh['deposit']:,}만 원 · 월세 {sh['rent']:,}만 원 · 권리금 {sh['keymoney']:,}만 원 · "
                                                     f"{sh['floor']}층 {sh['pyeong']}평 · {sh['seller_type']}", "external": False}
 
@@ -357,7 +357,7 @@ def writer(s: S) -> dict:
             else:
                 txt = (f"제휴사 견적(외부·{q['provider']}): 가맹비 {qq['franchise_fee']:,}만 · 교육비 {qq['training_fee']:,}만 · 인테리어 {qq['interior_manwon']:,}만 · "
                        f"로열티 매출의 {qq['royalty_pct']}% · 월 원두 공급가 약 {qq['monthly_supply_manwon']:,}만 원.")
-            sec["cost"].append(_line("partner", txt + " 견적은 참고용이며 분석 점수에 쓰지 않습니다. 카픽은 제휴사 연결로 수수료를 받습니다.", [q["ref"]], external=True))
+            sec["cost"].append(_line("partner", txt + " 견적은 참고용이며 분석 점수에 쓰지 않습니다. 카페픽은 제휴사 연결로 수수료를 받습니다.", [q["ref"]], external=True))
         else:
             why = {"no_consent": "정보 제공 미동의", "circuit_open": "제휴사 장애로 잠시 호출 중단", "rejected": "제휴사 검증 실패로 협업 거부"}.get(
                 q["status"], "제휴사 연결 지연")

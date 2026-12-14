@@ -2,8 +2,16 @@
 base = "light"
 primaryColor = "#c0824a"
 backgroundColor = "#faf6f0"
-secondaryBackgroundColor = "#fffdf9"
+secondaryBackgroundColor = "#f5efe4"
 textColor = "#241d15"
+linkColor = "#a5692f"
+borderColor = "#e2d5c1"
+showWidgetBorder = true
+baseRadius = "0.75rem"
+buttonRadius = "full"
+# 본문: 눈누 Pretendard(가변, CDN) · 제목: 구글 폰트 Noto Serif KR
+font = "Pretendard Variable:https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css, sans-serif"
+headingFont = "Noto Serif KR:https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&display=swap, serif"
 
 [server]
 headless = true

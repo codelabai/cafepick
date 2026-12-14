@@ -88,7 +88,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="cafepick 상권 분석 API", version="1.0.0", lifespan=lifespan,
-              description="카픽 카페 창업 상권 분석 멀티에이전트 플랫폼 API (교육용 가상 데이터)")
+              description="카페픽 카페 창업 상권 분석 멀티에이전트 플랫폼 API (교육용 가상 데이터)")
 
 
 @app.middleware("http")
