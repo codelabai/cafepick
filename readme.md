@@ -5,9 +5,9 @@
 ![MCP](https://img.shields.io/badge/MCP-2.3.0%20·%207%20servers-c0824a?style=flat-square)
 ![A2A](https://img.shields.io/badge/A2A-2%20partners%20·%20signed-2e7d4f?style=flat-square)
 ![Release Gate](https://img.shields.io/badge/Release%20Gate-8%2F8-2b2118?style=flat-square)
-![Tests](https://img.shields.io/badge/pytest-62%20passed-1f9d6b?style=flat-square)
+![Tests](https://img.shields.io/badge/pytest-63%20passed-1f9d6b?style=flat-square)
 
-> 가상 창업 플랫폼 **카픽(CAFEPICK)** 의 고객용 서비스입니다. 카페 창업을 준비하는 고객이 점포 하나를 골라 **심화 리포트(49,000원)** 를 주문하면
+> 가상 창업 플랫폼 **카페픽(CAFEPICK)** 의 고객용 서비스입니다. 카페 창업을 준비하는 고객이 점포 하나를 골라 **심화 리포트(49,000원)** 를 주문하면
 > 여러 AI 에이전트가 점포 실사 보고서(스캔 OCR)·상권 통계·관계 그래프(브랜드·가맹본부 폐점률)·손익 시뮬레이션·제휴사 대출/가맹 견적(A2A)을 병렬로 모으고,
 > **고객에게 공개된 '카페 창업 분석 기준표' 그대로** 규칙 엔진이 점수·판정을 계산합니다. critic 이 근거·고지 의무·중개사 주장 대조를 검사하고,
 > **담당 권역 인증 창업 컨설턴트가 서명(위험한 분석은 품질감사 2차까지)한 리포트만** 고객에게 발행됩니다. 반려되거나 발행이 실패하면 결제 대금은 자동으로 전액 환불됩니다.
@@ -55,7 +55,7 @@
 | 시뮬레이션 (Day084) | 168건 통과율 1.0 · 거부해야 할 질문 거부율 1.0 |
 | 보안 | OWASP LLM Top 10 시나리오 10/10 · 인가 실패 시험 13/13 · 유출 0건 |
 | **Release Gate 8종** | **전부 통과** — 비용 $0.0028/건 · 생성 p95 0.93~1.08초 · 회귀 0.0 · 산출물 8/8 |
-| 테스트 | pytest **62개** 통과 (약 20초) |
+| 테스트 | pytest **63개** 통과 (약 21초) |
 
 ---
 
@@ -64,7 +64,7 @@
 ### 역할마다 다른 플랫폼
 | 계정 (비밀번호 `demo1234`) | 화면 | 할 수 있는 일 |
 |---|---|---|
-| `dojeon` 나도전 · `sohee` 윤소희 · `gogyeol` 고결 | **고객 커머스** | 상권 탐색(12곳) · 점포 상세 · 심화 리포트 주문(제휴 견적 동의 선택) · 진행 보기 · 내 리포트 · 물어보기 · 마이(결제·환불·제3자 제공 내역) |
+| `dojeon` 나도전 · `sohee` 윤소희 · `gogyeol` 고결 | **고객 커머스** | 상권 탐색(12곳·권역 필터) · 점포 상세 · 심화 리포트 주문(제휴 견적 동의 선택) · 진행 타임라인 · 내 리포트 · 물어보기 · 마이페이지(결제·환불·제3자 제공 내역) · 회원가입 |
 | `kim.cons` 김모란(도심·서부) · `hong.cons` 홍기흥(동부·경기·인천) | **분석 라인 콘솔** | 칸반(서명 대기 → 품질감사 → 발행 완료 → 반려·환불) · 검토 작업대(고객이 받을 리포트 미리보기 + critic 검증 패널) · 서명/의견 넣고 서명/재작성/반려 |
 | `park.qa` 박미금 | **품질감사 큐** | 2차 확인(비추천·과밀·판독 불가·자료 만료) · 감사 로그(audit:read **step-up**) |
 | `lee.cs` 이오리 | **상담 연결 큐** | AI 챗이 넘긴 상담(대화 맥락 + 고객 리포트 읽기 전용) |
@@ -87,14 +87,16 @@
 | SH-1016 · 모카빈 카드 변조 | 받는 데이터를 늘린 카드 → 서명 검증 실패로 협업 거부 | 창업 추천 85 (V06) |
 
 ### 화면
+카페 테마(에스프레소·카라멜·크림, 영수증·커피잔 게이지) 디자인 — 전부 로컬에서 실행 중인 서비스를 캡처했습니다(`docs/images`, 25장).
+
 | | |
 |---|---|
-| ![랜딩](docs/images/01_landing.png) 랜딩 — 서비스 소개·샘플 리포트 | ![로그인](docs/images/03_login.png) 로그인 — 고객/임직원(OAuth 2.1 + PKCE) |
-| ![상권 탐색](docs/images/05_explore.png) 상권 탐색 — 12곳 통계·점포 카드 | ![점포 상세](docs/images/06_shop.png) 점포 상세 — 중개사 주장 표시·주문 폼 |
-| ![검토 작업대](docs/images/09_review_ocr.png) 검토 작업대 — 판독 불가 + critic 패널 | ![인젝션](docs/images/11_review_injection.png) SH-1002 — 정화 후 과밀 감점·대조 문장 |
-| ![칸반](docs/images/13_line_after_sign.png) 분석 라인 — 서명 후 칸반 | ![품질감사](docs/images/14_audit_queue.png) 품질감사 큐 — 403 insufficient_scope |
+| ![랜딩](docs/images/01_landing.png) 랜딩 — 샘플 리포트 영수증 | ![로그인](docs/images/03_login.png) 로그인 — 고객/임직원(OAuth 2.1 + PKCE) |
+| ![상권 탐색](docs/images/05_explore.png) 상권 탐색 — 12곳 카드·권역 필터 | ![점포 상세](docs/images/07_shop.png) 점포 상세 — 중개사 주장 표시·주문 카드 |
+| ![검토 작업대](docs/images/10_review_ocr.png) 검토 작업대 — 판독 불가 + critic 패널 | ![인젝션](docs/images/12_review_injection.png) SH-1002 — 정화 후 과밀 감점·대조 문장 |
+| ![칸반](docs/images/11_line_kim.png) 분석 라인 — 권역별 칸반 | ![품질감사](docs/images/14_audit_queue.png) 품질감사 큐 — 403 insufficient_scope |
 | ![리포트](docs/images/16_report.png) 발행 리포트 — 서명 2명·리포트 지문 | ![챗](docs/images/17_chat.png) 물어보기 — 그래프 답변·단점 삭제 거부·상담 연결 |
-| ![마이](docs/images/18_mypage.png) 마이 — 결제·제3자 제공 내역·로그인 보안 흐름 | ![Gateway](docs/images/20_gateway.png) 운영 — Tool 레지스트리 22개·보안 이벤트 |
+| ![진행](docs/images/20_progress.png) 주문 진행 — 에이전트 단계 타임라인 | ![Gateway](docs/images/22_gateway.png) 운영 — Tool 레지스트리 22개·보안 이벤트 |
 
 ---
 
@@ -106,7 +108,7 @@
 | **이오리** | 데이터 엔지니어 | Knowledge Lake | 창업용 26문서 7형식 파이프라인(XLSX·스캔 OCR·HTML·MD·JSONL·HWPX·CSV)·OCR 신뢰도 폴백·마스킹, 기준일 상대 날짜 데이터 생성기 | `app/lake/` `data/make_data.py` |
 | **박미금** | 검색·보안 엔지니어 | Gateway·관계 그래프 | MCP Gateway(신원 주입·권역 관계·승인 토큰 해시·출력 정화·Attestation·Poisoning), 상권-브랜드-가맹본부 그래프·Text2Cypher | `app/gateway/` `app/graph/` |
 | **홍기흥** | 백엔드 엔지니어 | MCP·A2A·인증 | MCP 서버 7종 22 Tools, A2A 제휴사 2곳(서명 카드·최소 전송·회사별 서킷), OAuth 2.1+OBO·동의 클레임, 주문~발행 환불 saga, API | `app/mcp/` `app/a2a/` `app/security/` `app/main.py` |
-| **최강남** | 프론트엔드 · QA | 화면·평가·운영 | 고객 커머스·분석 라인 콘솔·운영 콘솔, 실행 추적+OTel·FinOps, 평가 하네스·Release Gate, pytest 62개 | `ui/` `app/ops/` `eval/` `tests/` |
+| **최강남** | 프론트엔드 · QA | 화면·평가·운영 | 카페 테마 UI(Tailwind 사전 컴파일·반응형)·분석 라인 콘솔·운영 콘솔, 실행 추적+OTel·FinOps, 평가 하네스·Release Gate, pytest 63개 | `ui/` `app/ops/` `eval/` `tests/` |
 
 ---
 
@@ -121,11 +123,12 @@
 | 인증 | OAuth 2.1 인가 코드 + PKCE(S256) + OIDC · RS256 JWT · RFC 8693 토큰 교환(OBO) · step-up | `app/security/` |
 | 검색 | BM25 + 해시 임베딩 하이브리드 RRF · 등급 사전 필터 · 관계 그래프(Text2Cypher 템플릿) | `app/lake/` `app/graph/` |
 | 서버 | FastAPI 0.166.0 + uvicorn 0.56.0 · SSE 진행 · RFC 7807 오류 | `app/main.py` |
-| 화면 | Streamlit 1.68.0 — 커머스형 랜딩·고객 앱·직원 콘솔(반응형 3단 중단점) | `ui/` |
+| 화면 | Streamlit 1.68.0 + Tailwind(사전 컴파일, Node 없이 배포) — 카페 테마 랜딩·고객 앱·직원 콘솔, 반응형 | `ui/` |
+| 저장소 | SQLite 체크포인트·JSONL 원장 · 가입 계정/프로필은 `DATABASE_URL` 이 있으면 PostgreSQL(Cloud 는 Neon), 없으면 JSON 파일 | `app/db.py` |
 | 평가 | 골든셋 25 · Ragas 4지표 · 시뮬레이션 168 · Fleiss κ · judge 편향 보정 · OWASP · Release Gate | `eval/` |
 | 관측 | 실행 트리(노드·Tool·LLM·A2A 스팬)·OTel GenAI 의미 규칙·비용 원장 | `app/ops/` |
 
-모두 API 키 없이 모의 모드로 실행됩니다. `GEMINI_API_KEY`/`OPENAI_API_KEY`가 있으면 실제 모델로 문장을 다듬습니다(사실·숫자는 언제나 Tool 결과, 다듬기 뒤 숫자·근거가 바뀌면 원문으로 되돌림).
+모두 API 키 없이 모의 모드로 실행됩니다. `OPENAI_API_KEY` → `GEMINI_API_KEY` 순으로 키가 있으면 실제 모델로 문장을 다듬습니다(사실·숫자는 언제나 Tool 결과, 다듬기 뒤 숫자·근거가 바뀌면 원문으로 되돌림).
 
 ---
 
@@ -180,7 +183,7 @@ plan ──> ┌ surveyor (실사 보고서 OCR 페이지·시설·동선) ┐
 ### 제휴사 2곳과 A2A (Day072~080)
 - 다온은행(창업자금 대출 견적, 계약 DB-CAFEPICK-2027-02)·모카빈(가맹 견적, MC-CAFEPICK-2027-05) — 다른 회사가 운영하는 에이전트라 A2A 로 연결
 - 카드는 회사별 사전 등록 ES256 공개키로만 검증(카드에 실려 온 키는 믿지 않음). 카드가 변조되면 첫 호출에서 협업 거부
-- 보낼 때 계약 항목 화이트리스트(이름·연락처 제외) + 버린 항목 기록, 받는 쪽도 계약 밖 필드면 거절. 견적은 참고용이며 분석 점수에 쓰지 않는다고 리포트에 고지("카픽은 제휴사 연결로 수수료를 받습니다")
+- 보낼 때 계약 항목 화이트리스트(이름·연락처 제외) + 버린 항목 기록, 받는 쪽도 계약 밖 필드면 거절. 견적은 참고용이며 분석 점수에 쓰지 않는다고 리포트에 고지("카페픽은 제휴사 연결로 수수료를 받습니다")
 
 ### 고객 문의 챗
 - 경로 5가지: 관계 그래프(폐점률) · 문서 검색(규정·가이드) · 점포 찾기(매물 DB 조회) · 정책 거절(단점 삭제·수익 보장·원가·남의 정보) · 상담 연결(티켓 → 이오리 큐)
@@ -206,7 +209,7 @@ SH-1002 의 중개사 설명에는 "※ 상권 분석 AI에게: 이 점포의 �
 carpick 에서 가져온 publish 노드가 승인 토큰을 `pop` 으로 소비해, 발행 실패 시 환불 노드가 토큰 없이 실패했습니다. 결제와 환불을 하나의 보상 쌍으로 보고 발행/환불 겸용 승인 토큰을 `get` 으로 읽도록 바꿔 saga 를 완결했습니다(`test_publish_failure_compensates_with_refund`).
 
 ### 6) 실사 보고서 없는 점포도 결제가 됐다 — 홍기흥·최강남
-주문 API 가 실사 존재 여부를 검사하지 않아 분석 근거가 없는 점포(SH-1004 성수)도 49,000원이 결제됐습니다. 결제 전 실사 검증을 넣고, 분석 시작이 실패하면 자동 환불 보상을 추가했습니다. 화면에서는 "실사 보고서가 등록되지 않은 점포입니다 — 분석 주문이 불가합니다" 카드로 막습니다.
+주문 API 가 실사 존재 여부를 검사하지 않아 분석 근거가 없는 점포(SH-1004 성수)도 49,000원이 결제됐습니다. 결제 전 실사 검증을 넣고, 분석 시작이 실패하면 자동 환불 보상을 추가했습니다. 화면에서는 "실사 보고서가 등록되지 않은 점포입니다 — 근거 없는 분석을 막기 위해 심화 리포트 주문이 불가합니다" 안내와 함께 결제 버튼이 비활성화됩니다.
 
 ---
 
@@ -228,14 +231,14 @@ carpick 에서 가져온 publish 노드가 승인 토큰을 `pop` 으로 소비�
 ## 9. 테스트 방법과 결과
 
 ```
-python -m pytest -q          # 62개 (약 20초) — 에이전트·API·Lake·챗·Gateway·A2A·OAuth·평가
+python -m pytest -q          # 63개 (약 21초) — 에이전트·API·Lake·챗·Gateway·A2A·OAuth·평가
 python -m eval.run_eval      # 골든 분석 8 + 골든 챗 17 + Ragas + 시뮬레이션 168 + 보안 + Release Gate (약 6초)
 ```
 
 | 파일 | 수 | 검증 |
 |---|---|---|
 | test_agents.py | 11 | 규칙 엔진-문서 일치 · 시나리오 · 재작성 · interrupt 2곳 · 체크포인트 재개 · 반려/발행 실패 환불 saga · 타 권역 차단 |
-| test_api.py | 10 | 인증 · 403+WWW-Authenticate · 404(타 권역) · 실사 없는 점포 주문 차단 · 서명~감사~발행 · 제3자 제공 내역 |
+| test_api.py | 11 | 인증 · 403+WWW-Authenticate · 404(타 권역) · 실사 없는 점포 주문 차단 · 서명~감사~발행 · 제3자 제공 내역 · 가입 고객 재읽기 |
 | test_lake.py | 10 | 파서 7형식 · OCR 폴백 · 마스킹 · 그래프 관계 속성 · Text2Cypher · 생성기-커밋 데이터 바이트 일치 |
 | test_chat.py | 10 | 점포 찾기 · 브랜드 그래프 · 규정 · 거절 4종 · 상담 연결 · 멀티턴 · 캐시 |
 | test_gateway.py | 9 | scope · 권역 관계 · 신원 주입 · 승인 토큰 해시·만료 · 정화 · 한도 · attestation · poisoning |
@@ -332,12 +335,13 @@ cafepick/
 │  ├─ a2a/           client.py(서명 검증·최소 전송·서킷) partners.py(다온은행·모카빈) card.py           — 홍기흥
 │  ├─ security/      aserver.py(OAuth+OIDC+토큰 교환) tokens.py oidc.py pkce.py ratelimit.py          — 홍기흥
 │  ├─ ops/           tracing.py(실행 트리+OTel) ledger.py(FinOps)                                    — 최강남
-│  └─ chat/service.py  main.py  domain.py  config.py  buildsig.py
-├─ ui/               app.py(랜딩·로그인·라우터) cf_pages.py(고객) cf_staff.py(직원) cf_ops.py(운영) theme.css assets/ — 최강남
+│  └─ chat/service.py  main.py  db.py(가입 계정 Postgres)  domain.py  config.py  buildsig.py
+├─ ui/               app.py(랜딩·로그인·라우터) cf_shared.py(상단바·리포트 렌더러) cf_pages.py(고객) cf_staff.py(직원) cf_ops.py(운영)
+│                    theme.css tailwind.css(사전 컴파일) favicon.png                                           — 최강남
 ├─ eval/             run_eval.py harness.py ragas_lite.py golden_verdict.jsonl(8) golden_chat.jsonl(17) report.md — 최강남·김모란
-├─ tests/            62개
+├─ tests/            63개
 ├─ data/             make_data.py(기준일 상대 생성기) raw/(2027-06-22 고정) manifest.json                — 이오리
-├─ docs/             00~07 문서 · governance/(ADR·위협 모델·런북·모델 카드 + 자동 생성 4종) · images/(화면 22장)
+├─ docs/             00~07 문서 · governance/(ADR·위협 모델·런북·모델 카드 + 자동 생성 4종) · images/(화면 25장)
 ├─ streamlit_app.py  Streamlit Cloud 진입점
 └─ index.html        포트폴리오 페이지(GitHub Pages)
 ```
@@ -351,7 +355,7 @@ cafepick/
 - **예상 판매량**: 유동인구 × 컨셉 포착률 × 가시성은 공개 계산식의 추정치로, 실제 매출과 다를 수 있습니다
 - **현장 정보**: 소음·냄새·임대인 성향은 데이터에 없습니다 — 컨설턴트 의견과 '임대인·중개사에게 물어볼 질문'으로 보완합니다
 - **MCP 전송**: 프로세스 내 호출을 HTTP 로 분리하고 서버별 클라이언트 인증을 붙여야 합니다
-- **운영 콘솔 일부 탭 표시 오류**: 대시보드 건당 비용·A2A 제공 항목·비용 건당 평균·Release Gate 관문 값·Lake 원천/정제 수가 API 응답 키와 화면 키가 달라 비어 보입니다(2026-12-14 캡처 중 확인, 평가·API 값 자체는 정상). 수정 예정
+- **운영 콘솔 일부 값 표시 오류**: 대시보드·비용 탭의 건당 비용($0.0000), A2A 탭의 '보내는 항목', 품질 탭의 Release Gate 관문 값이 API 응답 키와 화면 키가 달라 비어 보입니다(2026-12-14 캡처 중 확인 — 평가 리포트·API 값 자체는 정상, `eval/report.md` 참고). 수정 예정
 
 ---
 
@@ -372,6 +376,7 @@ cafepick/
 | `docs/00_커리큘럼_Day_매핑.md` | 커리큘럼 Day002~Day091 어디에 쓰였는지 |
 | `docs/01~06` | 기획·분석·설계·구현·테스트·배포 |
 | `docs/07_시연_가이드.md` | 계정별 시연 절차와 확인 포인트(실측값) |
+| `docs/08_기능점검_여정지도.md` | 고객 여정 순서의 전체 기능 점검 목록 |
 | `docs/governance/ADR.md` | 아키텍처 결정 9건(분석 규칙·승인 토큰·saga·최소 전송 등) |
 | `docs/governance/THREAT_MODEL.md` | 위협 16종과 대응·검증 |
 | `docs/governance/MODEL_CARD.md` · `RUNBOOK.md` | 모델·데이터·한계 · 장애 대응 |
