@@ -297,6 +297,9 @@ def account_row(key: str, name: str, badge: str, desc: str, btn_key: str) -> boo
 
 
 def login_page() -> None:
+    if ss.notice:
+        st.warning(ss.notice, icon=":material/schedule:")
+        ss.notice = None
     with st.container(key="pg-auth"):
         vis, form = st.columns([1, 1.08], gap="large")
         with vis:
