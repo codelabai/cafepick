@@ -34,6 +34,9 @@ from openpyxl import Workbook
 HERE = Path(__file__).resolve().parent
 PINNED = dt.date(2027, 6, 22)
 FIXED_TIME = (2027, 1, 1, 0, 0, 0)
+# 생성 로직(필드·문구·규칙)을 바꾸면 올린다 — 라이브의 data/live/ 캐시는 이 버전이 다르면 다시 만든다.
+# 올리지 않으면 라이브는 git 미추적 캐시가 재배포 후에도 살아남아 옛 데이터를 계속 서빙한다.
+DATA_VERSION = 2
 
 # ---------------------------------------------------------------- 상권 원장
 # id → (이름, 유형, 권역, 평일유동, 주말유동, 피크, 주소비층, 평당월세(만원), 공실률%, 카페수, 밀도, 트렌드, 조사 n일 전)
@@ -189,7 +192,7 @@ class Gen:
         self.anchor = anchor
         self.root = root
         self.rng = random.Random(f"cafepick-{anchor.isoformat()}")
-        self.manifest = {"generated_at": anchor.isoformat(), "districts": {}, "shops": {}, "concepts": CONCEPTS,
+        self.manifest = {"generated_at": anchor.isoformat(), "data_version": DATA_VERSION, "districts": {}, "shops": {}, "concepts": CONCEPTS,
                          "zones": ZONES, "documents": []}
 
     def out(self, rel: str) -> Path:
