@@ -318,8 +318,9 @@ def register(username: str = Form(), password: str = Form(), name: str = Form(),
                 "career": "", "cafe_exp": "없음", "budget": budget or 5000, "own_capital": round((budget or 5000) * 0.7),
                 "loan_plan": round((budget or 5000) * 0.3), "credit_band": "4~6등급", "concept": concept or "테이크아웃",
                 "hope_zones": json.loads(hope_zones or "[]"), "purpose": "", "channel": "앱 푸시", "wishlist": []}})
-        except Exception:
-            pass                            # 프로필은 마이페이지에서 다시 저장할 수 있다
+        except Exception as e:
+            import logging
+            logging.warning("가입 프로필 저장 실패(%s): %s — 마이페이지에서 다시 저장해야 합니다", cid, e)
     return {"username": username, "customer_id": cid, "name": name.strip(), "registered": True}
 
 

@@ -38,6 +38,7 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 
 ## 주의사항
 
+- **마스터 데이터(profiles.json 등)는 mtime 감지 캐시** — 가입·프로필 저장을 인가 서버(별도 프로세스)가 파일로 쓰므로, domain.data() 를 프로세스 캐시로 고집하면 가입 고객이 '없는 고객' 404 가 된다(2026-12-15 라이브 장애). 파일 직접 쓰기로 검증하는 회귀 테스트 test_customers_reread_after_external_write 있음.
 - **`_order`는 결제 전 실사(survey) 검증 필수** — 검증 없이 결제되던 버그 수정함(2026-12-13). runner.start 실패 시 자동 환불 보상 추가됨.
 - 인가서버는 password grant 미지원 — OAuth 코드+PKCE만. API 테스트는 ui/cf_client.py 흐름 참조.
 - 라이브 데이터는 `data/live/<날짜>` 캐시 — make_data.py를 고쳤으면 **DATA_VERSION을 올릴 것**(아니면 라이브는 git 미추적 캐시가 재배포 후에도 살아남아 옛 데이터를 서빙 — 2026-12-14 카픽 잔재 사건). 로컬은 폴더를 지워도 됨.

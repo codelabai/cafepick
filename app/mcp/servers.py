@@ -431,7 +431,9 @@ def upsert_profile(customer_id: str, profile: dict) -> dict:
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[customer_id] = profile
     with _lock:
-        path.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(path)               # 원자적 교체 — 다른 프로세스가 쓰기 도중의 파일을 읽지 않게
     return {"customer_id": customer_id, "saved": True}
 
 
