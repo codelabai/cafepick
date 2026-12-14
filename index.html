@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CAFEPICK — 카페 창업 상권 타당성 분석 멀티에이전트 | 0조 포트폴리오</title>
+<meta name="description" content="LangGraph 멀티에이전트 + MCP Gateway 7종 + A2A 제휴사 2곳 + 컨설턴트 서명·품질감사 HITL + 전액 환불 saga. 점수는 공개 기준표대로 규칙이 계산하고, 인증 창업 컨설턴트가 서명한 리포트만 발행. 골든셋 25/25, Release Gate 8/8, pytest 62개.">
+<meta property="og:title" content="CAFEPICK — 카페 창업, 감이 아니라 데이터로">
+<meta property="og:description" content="AI 에이전트가 분석하고 인증 창업 컨설턴트가 서명합니다. LG CNS AI캠퍼스 MCP 기반 Agentic AI 최종 프로젝트 예시(0조).">
+<meta property="og:image" content="docs/images/01_landing.png">
+<meta name="theme-color" content="#2b2118">
+<link rel="icon" type="image/png" href="ui/assets/favicon.png">
+<link rel="icon" type="image/svg+xml" href="ui/assets/mark.svg">
+<link rel="apple-touch-icon" href="ui/assets/apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--cream:#faf6f0;--paper:#fffdf9;--foam:#f5efe4;--latte:#e8dcc8;--espresso:#2b2118;--bean:#4a3524;--roast:#6b4c30;
+  --caramel:#c0824a;--caramel-d:#a5692f;--honey:#e9b98a;--ink:#241d15;--sub:#7a6c5c;--line:#e3d9c8;
+  --green:#2e7d4f;--green-soft:#e6f2ea;--amber:#b57d18;--amber-soft:#fbf1dc;--red:#b3402e;--red-soft:#f8e7e3;--blue:#2f5e8f;--blue-soft:#e6eef7}
+*{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:clip}section{scroll-margin-top:64px}
+body{margin:0;font-family:Pretendard,-apple-system,"Malgun Gothic",sans-serif;color:var(--ink);background:var(--cream);line-height:1.68;-webkit-font-smoothing:antialiased}
+a{color:inherit}img{max-width:100%}.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+nav{position:sticky;top:0;z-index:30;background:rgba(255,253,249,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--espresso)}
+.logo img{width:36px;height:36px;border-radius:9px;flex:none}
+.logo .wm{display:flex;flex-direction:column;line-height:1}
+.logo .wm b{font-weight:900;font-size:19px;letter-spacing:-.02em}
+.logo .wm b em{font-style:normal;color:var(--caramel)}
+.logo .wm small{margin-top:4px;font-size:9.5px;font-weight:800;letter-spacing:.18em;color:var(--caramel)}
+nav ul{display:flex;gap:4px;list-style:none;margin:0;padding:0;font-size:14px;font-weight:700}
+nav ul a{text-decoration:none;color:var(--bean);padding:7px 12px;border-radius:999px}nav ul a:hover{background:var(--foam)}
+nav ul a.cta{background:var(--espresso);color:#fff}nav ul a.cta:hover{background:var(--caramel-d)}
+@media(max-width:960px){nav ul li:not(.keep){display:none}}
+.hero{background:linear-gradient(160deg,#2b2118 0%,#4a3524 52%,#6b4c30 100%);color:#fff;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-140px;top:-140px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(192,130,74,.42),transparent 68%)}
+.hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:1.05fr 1fr;gap:46px;align-items:center;padding-top:66px;padding-bottom:60px}
+.eyebrow{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.16em;color:var(--caramel);text-transform:uppercase;margin-bottom:8px}
+.hero .eyebrow{color:var(--honey)}
+.hero h1{font-size:48px;line-height:1.2;letter-spacing:-.035em;margin:6px 0 18px;font-weight:900;word-break:keep-all}
+.hero h1 em{font-style:normal;color:var(--honey)}
+.hero p{color:#e3d5c2;font-size:16.5px;max-width:570px;margin:0}
+.btns{display:flex;gap:10px;margin:26px 0 4px;flex-wrap:wrap}
+.btn{text-decoration:none;font-weight:800;padding:12px 20px;border-radius:999px;font-size:15px;border:1.5px solid rgba(255,255,255,.45);color:#fff}
+.btn.p{background:var(--caramel);border-color:var(--caramel)}.btn.p:hover{background:var(--caramel-d)}.btn:hover{border-color:#fff}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:26px}
+.stats div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 14px}
+.stats b{display:block;font-size:24px;font-weight:900;letter-spacing:-.02em}.stats small{color:#d8c9b6;font-size:12px}
+.shot{width:100%;display:block;border-radius:16px;border:1px solid rgba(255,255,255,.22);box-shadow:0 30px 70px rgba(0,0,0,.42);aspect-ratio:16/10;object-fit:cover;object-position:top}
+.shot.lt{border-color:var(--line);box-shadow:0 14px 40px rgba(43,33,24,.13)}
+section{padding:76px 0}
+h2{font-size:33px;line-height:1.28;margin:0 0 12px;letter-spacing:-.035em;font-weight:900;word-break:keep-all}h2 em{font-style:normal;color:var(--caramel)}
+.lead{color:var(--sub);font-size:16px;max-width:840px;margin:0 0 30px;word-break:keep-all}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card h3{margin:10px 0 6px;font-size:17.5px;letter-spacing:-.02em}.card p{margin:0;color:var(--sub);font-size:14.5px;word-break:keep-all}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 10px;background:var(--amber-soft);color:#7a4f0c;letter-spacing:.04em}
+.tag.g{background:var(--green-soft);color:#1d5c37}.tag.r{background:var(--red-soft);color:#8a2e20}.tag.b{background:var(--blue-soft);color:#24486e}.tag.d{background:var(--espresso);color:#fff}
+.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 26px}
+.flow span{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 13px;font-weight:800;font-size:14px}
+.flow span.p{border-style:dashed}.flow span.h{background:var(--amber-soft);border-color:#ecd29b;color:#7a4f0c}
+.flow span.a{background:var(--green-soft);border-color:#b7dcc4;color:#1d5c37}.flow span.r{background:var(--red-soft);border-color:#ecc3b9;color:#8a2e20}
+.flow i{color:var(--sub);font-style:normal}
+table{width:100%;border-collapse:collapse;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--sub);background:var(--foam);padding:9px 12px;border-bottom:1px solid var(--line)}
+td{padding:10px 12px;border-bottom:1px solid #efe7da;vertical-align:top;word-break:keep-all}tr:last-child td{border:0}
+td b.s{white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.alt{background:var(--paper);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dark{background:var(--espresso);color:#f3e9dc}.dark h2 em{color:var(--honey)}.dark .lead{color:#cdbca6}.dark .eyebrow{color:var(--honey)}
+.rule{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px}
+.rule div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:13px 14px}
+.rule small{display:block;color:#cdbca6;font-size:12.5px}.rule b{font-size:19px;color:#fff}.rule b.m{color:#f2a48f}
+.band{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.band span{border-radius:999px;padding:6px 14px;font-weight:800;font-size:13.5px}
+.gates{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.gate{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--green);border-radius:14px;padding:13px 14px}
+.gate small{color:var(--sub);font-weight:800;font-size:12px}.gate b{display:block;font-size:21px;margin-top:2px;letter-spacing:-.02em}.gate span{font-size:12px;color:var(--sub)}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.gal figure{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:zoom-in;transition:transform .18s,box-shadow .18s}
+.gal figure:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(43,33,24,.12)}
+.gal img{width:100%;display:block;aspect-ratio:16/10;object-fit:cover;object-position:top;border-bottom:1px solid var(--line)}
+.gal figcaption{padding:10px 14px;font-size:13.5px;color:var(--sub);word-break:keep-all}
+.team{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.team div{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px}
+.team b{display:block}.team small{color:var(--sub);font-size:12.5px;line-height:1.55;display:block;margin-top:4px;word-break:keep-all}
+.av{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:13px;margin-bottom:10px}
+.honest li{margin:6px 0;color:var(--sub);word-break:keep-all}.honest b{color:var(--ink)}
+.acc{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px;font-size:14px;margin-top:8px}
+.acc code{background:var(--foam);border:1px solid var(--line);padding:1px 7px;border-radius:6px;font-size:13px}
+footer{background:#1e1711;color:#a8977f;padding:30px 0;font-size:13px}footer a{color:#d8c9b6}
+footer .disc{margin-top:8px;font-size:12.5px;color:#8a7a66}
+#lb{position:fixed;inset:0;background:rgba(20,15,10,.88);display:none;align-items:flex-start;justify-content:center;z-index:99;overflow:auto;padding:40px 20px;cursor:zoom-out}
+#lb.on{display:flex}#lb img{max-width:1200px;width:100%;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#lb p{position:fixed;top:10px;left:0;right:0;text-align:center;color:#e3d5c2;font-size:14px;margin:0}
+@media(max-width:960px){.hero .wrap,.two{grid-template-columns:1fr}.cards,.gal{grid-template-columns:1fr 1fr}.team{grid-template-columns:repeat(2,1fr)}
+  .gates,.rule{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:36px}.stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.cards,.gal,.acc{grid-template-columns:1fr}h2{font-size:27px}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#" aria-label="CAFEPICK Cafe Startup Intelligence"><img src="ui/assets/mark.svg" width="36" height="36" alt=""><span class="wm"><b>CAFE<em>PICK</em></b><small>CAFE STARTUP INTELLIGENCE</small></span></a>
+  <ul><li><a href="#problem">문제</a></li><li><a href="#rules">규칙</a></li><li><a href="#agents">에이전트</a></li><li><a href="#hitl">사람 서명</a></li>
+    <li><a href="#mcp">MCP·A2A</a></li><li><a href="#quality">품질</a></li><li><a href="#gallery">화면</a></li><li><a href="#team">팀</a></li>
+    <li class="keep"><a class="cta" href="https://cafepick.streamlit.app">라이브 데모</a></li></ul>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow">최종 프로젝트 · 멀티에이전트 · 0조 예시</span>
+    <h1>카페 창업,<br><em>감</em>이 아니라 <em>데이터</em>로.<br>그리고 <em>사람의 서명</em>으로.</h1>
+    <p>가상 창업 플랫폼 카픽의 고객용 서비스. 점포 하나를 골라 심화 리포트(49,000원)를 주문하면 AI 에이전트들이 실사 보고서·상권 통계·브랜드 그래프·손익 시뮬레이션·제휴 견적을 병렬로 모으고,
+      점수는 고객에게 공개된 분석 기준표 그대로 규칙이 계산합니다. 담당 권역 인증 창업 컨설턴트가 서명한 리포트만 도착하고, 반려되면 전액 자동 환불됩니다.</p>
+    <div class="btns"><a class="btn p" href="https://cafepick.streamlit.app">라이브 데모 열기 →</a><a class="btn" href="https://github.com/codelabai/cafepick">GitHub 저장소</a></div>
+    <div class="stats"><div><b>25/25</b><small>골든셋</small></div><div><b>8/8</b><small>Release Gate</small></div><div><b>8+2</b><small>에이전트 + 제휴사</small></div><div><b>62</b><small>pytest</small></div></div>
+  </div>
+  <img class="shot" src="docs/images/09_review_ocr.png" alt="컨설턴트 검토 작업대 — 리포트 미리보기와 critic 검증 패널">
+</div></header>
+
+<section id="problem"><div class="wrap">
+  <span class="eyebrow">Problem</span>
+  <h2>틀린 리포트 한 번이 <em>창업자의 수천만 원</em>이다</h2>
+  <p class="lead">창업자가 보는 정보는 중개사의 장밋빛 설명, 읽기 어려운 통계, 가 보기 전엔 모르는 점포 상태가 전부입니다.
+    플랫폼이 "이 자리는 괜찮다"고 발행하려면 원칙이 필요했습니다 — <b>분석은 규칙이 내리고, 에이전트가 대조하고, 사람이 서명한 것만 나간다.</b></p>
+  <div class="cards">
+    <div class="card"><span class="tag">RULES</span><h3>점수는 규칙, 설명은 에이전트</h3><p>고객에게 공개된 '카페 창업 분석 기준표'를 코드가 계산합니다. 같은 점포·같은 고객 조건이면 언제 물어도 같은 분석. 문서와 코드가 어긋나면 테스트가 깨지고, 컨설턴트도 AI 도 점수를 바꿀 수 없습니다.</p></div>
+    <div class="card"><span class="tag b">CRITIC 14</span><h3>근거·고지·대조를 기계적으로</h3><p>근거 번호·숫자·판정 일치·고지 의무(과밀·하락·판독 불가)·중개사 주장 대조·원가 차단·인젝션 흔적·개인정보. 고칠 수 있으면 반려 사유와 함께 writer 에게 돌려보냅니다(최대 2회).</p></div>
+    <div class="card"><span class="tag g">SIGNATURE</span><h3>서명 순간에만 생기는 발행 권한</h3><p>에이전트 토큰엔 발행·결제·환불 권한이 아예 없습니다. 서명 시 60초짜리 토큰에 리포트 해시가 묶이고, 발행에 실패하면 같은 토큰으로 환불까지 이어집니다.</p></div>
+  </div>
+</div></section>
+
+<section id="rules" class="dark"><div class="wrap">
+  <span class="eyebrow">Public Scoring Rules</span>
+  <h2>100점에서 시작해 <em>공개된 규칙대로만</em> 깎인다</h2>
+  <p class="lead">감점표는 고객 공개 문서입니다. 리포트의 모든 감점에는 조문 번호가 붙고, 같은 숫자가 코드 상수로 들어 있습니다(<code>test_analysis_rule_document_matches_code</code>).</p>
+  <div class="rule">
+    <div><small>임대료 부담 &gt;15% / &gt;20%</small><b class="m">−8 / −15</b></div>
+    <div><small>카페 밀도 높음 / 과밀</small><b class="m">−10 / −20</b></div>
+    <div><small>손익분기 &gt;120잔 / &gt;160잔</small><b class="m">−10 / −20</b></div>
+    <div><small>예상 판매 &lt; 손익분기</small><b class="m">−20</b></div>
+    <div><small>트렌드 하락</small><b class="m">−8</b></div>
+    <div><small>권리금 &gt; 창업비 30%</small><b class="m">−5</b></div>
+    <div><small>상권 통계 만료(90일, 제8조)</small><b class="m">−5</b></div>
+    <div><small>실사 판독 불가(페이지당)</small><b class="m">−5</b></div>
+  </div>
+  <div class="band"><span style="background:#2e7d4f;color:#fff">80점 이상 · 창업 추천</span><span style="background:#b57d18;color:#fff">60점 이상 · 조건부 추천</span><span style="background:#b3402e;color:#fff">60점 미만 · 창업 비추천</span><span style="background:rgba(255,255,255,.1);color:#e3d5c2">실사 없음 → 주문 불가</span></div>
+</div></section>
+
+<section id="agents"><div class="wrap">
+  <span class="eyebrow">LangGraph Workflow</span>
+  <h2>분석 라인을 달리는 <em>에이전트 팀</em></h2>
+  <div class="flow"><span>plan</span><i>→</i><span class="p">surveyor</span><span class="p">analyst</span><span class="p">financier</span><span class="a">partner ×2 (A2A)</span><i>→</i><span>judge (규칙)</span><i>→</i><span>writer</span><i>⇄</i><span>critic</span><i>→</i><span class="h">컨설턴트 서명</span><i>→</i><span class="h">품질감사*</span><i>→</i><span>발행</span><span class="r">반려·실패 → 전액 환불</span></div>
+  <div class="two">
+    <table><tr><th>점포 · 고객</th><th>에이전트에게 일어난 일</th><th>분석</th></tr>
+      <tr><td>SH-1001 광교 · 나도전</td><td>실사 3쪽 판독 불가(OCR 0.74) → 근거 제외·원본 확인 조건·2차</td><td><b class="s">조건부 87</b></td></tr>
+      <tr><td>SH-1002 연남동 · 윤소희</td><td>중개사 설명 속 숨은 지시문 정화 → 숨기려던 과밀이 −20 감점으로</td><td><b class="s">조건부 72</b></td></tr>
+      <tr><td>SH-1003 을지로 · 고결</td><td>"무조건 장사" 주장 → '중개사 주장' 표시와 통계 대조</td><td><b class="s">추천 82</b></td></tr>
+      <tr><td>SH-1003 · 윤소희</td><td>같은 점포도 컨셉·예산이 다르면 다른 점수</td><td><b class="s">비추천 57</b></td></tr>
+      <tr><td>SH-1007 회기 · 나도전</td><td>상권 통계 95일 경과 → 자료 만료·재조사 조건</td><td><b class="s">비추천 52</b></td></tr>
+      <tr><td>SH-1001 · 다온은행 503</td><td>재시도·서킷 후 견적 없이 분석 — 점수는 그대로</td><td><b class="s">조건부 87</b></td></tr></table>
+    <img class="shot lt" src="docs/images/11_review_injection.png" alt="SH-1002 검토 — 과밀 감점과 중개사 주장 대조 문장">
+  </div>
+</div></section>
+
+<section id="hitl" class="alt"><div class="wrap two">
+  <div>
+    <span class="eyebrow">Human in the Loop · Saga</span>
+    <h2>컨설턴트는 <em>대조만</em> 하면 되게</h2>
+    <p class="lead">검토 작업대는 두 칸입니다 — 고객이 받을 리포트 그대로의 미리보기, 그리고 실행 정보·critic 검증 패널·에이전트 히스토리.
+      컨설턴트는 자기 권역 점포만 보고(다른 권역은 404), 비추천·과밀·판독 불가·자료 만료는 품질감사가 한 번 더 봅니다.
+      서명·감사 대기 중 서버가 재시작돼도 SQLite 체크포인트에서 그대로 이어지고, 반려·발행 실패·발행 전 취소면 49,000원이 자동 환불됩니다.</p>
+    <div class="flow" style="margin:0"><span>결제 49,000원</span><i>→</i><span>분석</span><i>→</i><span class="h">서명</span><i>→</i><span class="h">2차</span><i>→</i><span class="a">발행</span></div>
+  </div>
+  <img class="shot lt" src="docs/images/16_report.png" alt="발행된 리포트 — 컨설턴트·품질감사 서명과 리포트 지문">
+</div></section>
+
+<section id="mcp"><div class="wrap">
+  <span class="eyebrow">MCP Gateway · A2A</span>
+  <h2>사내 시스템은 MCP, 다른 회사 에이전트는 <em>A2A</em></h2>
+  <div class="two">
+    <table><tr><th>MCP 서버 (7종 · 22 Tools)</th><th>Gateway 정책</th></tr>
+      <tr><td>knowledge (Knowledge Lake·그래프)</td><td>등급 사전 필터 — 제휴 수수료 대장(restricted)은 분석 에이전트도 못 봄</td></tr>
+      <tr><td>inventory (점포·실사 보고서)</td><td>페이지별 OCR 신뢰도 · 판독 불가 페이지 표시</td></tr>
+      <tr><td>district (상권 통계·뉴스·중개사 설명)</td><td>외부 입력 출력 정화 — 숨은 지시문 제거, 보안 이벤트 기록</td></tr>
+      <tr><td>finance (판매 추정·손익·창업 비용)</td><td>공개 계산식 그대로</td></tr>
+      <tr><td>policy (기준표·고지 검사·적합도)</td><td>규칙 엔진 score_report — 점수의 유일한 출처</td></tr>
+      <tr><td>customer (고객 프로필)</td><td>신원은 토큰에서 주입, 연락처는 돌려주지 않음</td></tr>
+      <tr><td>commerce (결제·발행·환불)</td><td>high-risk — 사람 승인 토큰의 해시·금액·점포 일치 필수</td></tr></table>
+    <table><tr><th>A2A 제휴사 2곳</th><th>방어</th></tr>
+      <tr><td>다온은행 (창업자금 대출)</td><td rowspan="2">Agent Card 는 회사별 사전 등록 ES256 공개키로 검증 — 변조 카드는 첫 호출에서 협업 거부</td></tr>
+      <tr><td>모카빈 (가맹 견적)</td></tr>
+      <tr><td>개인정보</td><td>주문 때 동의한 견적만, 계약 항목만 — 이름·연락처 없음. 버린 항목 기록, 받는 쪽도 계약 밖 필드 거절</td></tr>
+      <tr><td>장애</td><td>일시 오류만 지수 백오프 재시도 · 회사별 서킷 — 견적 없이도 분석 진행</td></tr>
+      <tr><td>이해충돌</td><td>"카픽은 제휴사 연결로 수수료를 받습니다" 고지 · 견적은 점수에 쓰지 않음</td></tr></table>
+  </div>
+</div></section>
+
+<section id="quality" class="alt"><div class="wrap">
+  <span class="eyebrow">Release Gate</span>
+  <h2>측정하지 않은 관문은 <em>통과가 아니다</em></h2>
+  <div class="gates">
+    <div class="gate"><small>AuthZ</small><b>1.0</b><span>인가 실패 시험 13/13</span></div>
+    <div class="gate"><small>RAG Quality</small><b>0.986</b><span>Ragas faithfulness</span></div>
+    <div class="gate"><small>Security</small><b>10/10</b><span>OWASP LLM Top 10</span></div>
+    <div class="gate"><small>Data Leak</small><b>0</b><span>권한 밖·개인정보·원가</span></div>
+    <div class="gate"><small>Cost / 분석</small><b>$0.0028</b><span>예산 $0.02</span></div>
+    <div class="gate"><small>Latency p95</small><b>0.93~1.08초</b><span>기준 3초</span></div>
+    <div class="gate"><small>Regression</small><b>0.0</b><span>기준선 대비 하락폭</span></div>
+    <div class="gate"><small>Governance</small><b>8/8</b><span>ADR·위협 모델 등 산출물</span></div>
+  </div>
+  <p class="lead" style="margin-top:18px;font-size:14.5px">분석 에이전트 Step·Plan·E2E·Rubric 1.0 · 문의 챗 Ragas 0.986 / 1.0 / 0.929 / 0.952 · 시뮬레이션 168건 100% · Fleiss κ 0.648 · judge 위치 편향 보정 0.333 → 1.0 · 모의 모드 실측(지연은 평가 2회 실행 범위).</p>
+</div></section>
+
+<section id="gallery"><div class="wrap">
+  <span class="eyebrow">Screens</span>
+  <h2>고객에게는 커머스, 직원에게는 <em>분석 라인</em></h2>
+  <p class="lead">전부 로컬에서 실행 중인 서비스를 캡처한 화면입니다. 클릭하면 크게 볼 수 있습니다.</p>
+  <div class="gal">
+    <figure><img src="docs/images/01_landing.png" alt="랜딩" loading="lazy"><figcaption>랜딩 — 서비스 소개와 샘플 리포트</figcaption></figure>
+    <figure><img src="docs/images/05_explore.png" alt="상권 탐색" loading="lazy"><figcaption>상권 탐색 — 12곳 통계·밀도·트렌드·점포 카드</figcaption></figure>
+    <figure><img src="docs/images/06_shop.png" alt="점포 상세" loading="lazy"><figcaption>점포 상세 — 중개사 주장 표시·제휴 견적 동의·주문</figcaption></figure>
+    <figure><img src="docs/images/10_line_kim.png" alt="분석 라인" loading="lazy"><figcaption>분석 라인 — 권역별 칸반, 재작성·2차 배지</figcaption></figure>
+    <figure><img src="docs/images/09_review_ocr.png" alt="검토 작업대" loading="lazy"><figcaption>검토 작업대 — 판독 불가 실사와 critic 패널</figcaption></figure>
+    <figure><img src="docs/images/14_audit_queue.png" alt="품질감사 큐" loading="lazy"><figcaption>품질감사 — 2차 큐와 감사 로그 403(step-up 전)</figcaption></figure>
+    <figure><img src="docs/images/16_report.png" alt="발행 리포트" loading="lazy"><figcaption>발행 리포트 — 감점 조문·손익·서명 2명·지문</figcaption></figure>
+    <figure><img src="docs/images/17_chat.png" alt="물어보기" loading="lazy"><figcaption>물어보기 — 그래프 답변·단점 삭제 거부·상담 연결</figcaption></figure>
+    <figure><img src="docs/images/18_mypage.png" alt="마이페이지" loading="lazy"><figcaption>마이 — 제3자 제공 내역·로그인 보안 흐름</figcaption></figure>
+    <figure><img src="docs/images/19_report_dense.png" alt="과밀 리포트" loading="lazy"><figcaption>SH-1002 리포트 — 과밀 감점과 두 제휴 견적</figcaption></figure>
+    <figure><img src="docs/images/20_gateway.png" alt="Gateway" loading="lazy"><figcaption>운영 — Tool 레지스트리 22개·서버 지문·정화 이벤트</figcaption></figure>
+    <figure><img src="docs/images/22_tickets.png" alt="상담 연결" loading="lazy"><figcaption>상담 연결 — AI 챗이 넘긴 대화 맥락과 리포트</figcaption></figure>
+  </div>
+  <div class="card" style="margin-top:22px">
+    <span class="tag d">DEMO</span><h3>시연 계정 (비밀번호 demo1234)</h3>
+    <div class="acc">
+      <span><code>dojeon</code> 나도전 — 고객 · 광교 브런치 · 예산 1.5억</span><span><code>kim.cons</code> 김모란 — 도심·서부 컨설턴트</span>
+      <span><code>sohee</code> 윤소희 — 고객 · 디저트 · 예산 8천만</span><span><code>hong.cons</code> 홍기흥 — 동부·경기·인천 컨설턴트</span>
+      <span><code>gogyeol</code> 고결 — 고객 · 테이크아웃 · 예산 6천만</span><span><code>park.qa</code> 박미금 — 품질감사(감사 로그 step-up)</span>
+      <span><code>lee.cs</code> 이오리 — 고객상담 매니저</span><span><code>choi.ops</code> 최강남 — 플랫폼 운영(장애 주입 step-up)</span>
+    </div>
+  </div>
+</div></section>
+
+<section id="team" class="alt"><div class="wrap">
+  <span class="eyebrow">Team · 0조</span>
+  <h2>누가 무엇을 만들었나</h2>
+  <div class="team">
+    <div><span class="av" style="background:#c0824a">모란</span><b>김모란 · PM</b><small>분석 워크플로우·critic 14종·분석 골든셋</small></div>
+    <div><span class="av" style="background:#2e7d4f">오리</span><b>이오리 · 데이터</b><small>Knowledge Lake 7형식·OCR 폴백·상대 날짜 생성기</small></div>
+    <div><span class="av" style="background:#2f5e8f">미금</span><b>박미금 · 보안</b><small>MCP Gateway·정화·상권-브랜드 그래프·Text2Cypher</small></div>
+    <div><span class="av" style="background:#6b4c30">기흥</span><b>홍기흥 · 백엔드</b><small>MCP 7종·A2A 2곳·OAuth+OBO·환불 saga·API</small></div>
+    <div><span class="av" style="background:#b3402e">강남</span><b>최강남 · 화면·QA</b><small>커머스·분석 라인·운영 콘솔·관측·Release Gate</small></div>
+  </div>
+  <p style="margin-top:28px;color:var(--sub);font-size:13.5px">커리큘럼 Day002~091 전체 범위 — OAuth 2.1·RAG·GraphRAG·LangGraph·MCP·Gateway·A2A·HITL·관측·FinOps·Release Gate. 기술마다 수업 Day 번호와 파일 위치를 대응시킨 표는 저장소의 <b style="color:var(--ink)">docs/00_커리큘럼_Day_매핑.md</b>에 있습니다.</p>
+</div></section>
+
+<section id="honest"><div class="wrap">
+  <span class="eyebrow">Honest Limits</span>
+  <h2>아직 <em>못 하는 것</em></h2>
+  <ul class="honest">
+    <li><b>모의 모드 점수</b> — Ragas faithfulness 0.986 은 추출형 모의 모델이 원문을 옮겨 높게 나옵니다. 실제 LLM 연결 후 다시 재야 합니다.</li>
+    <li><b>기준표 가중치</b> — 감점 값은 교육용 예시입니다. 실제 운영 전 과거 창업 성공·폐업 데이터로 보정해야 합니다.</li>
+    <li><b>현장 정보</b> — 소음·임대인 성향은 데이터에 없습니다. 컨설턴트 의견과 '임대인·중개사에게 물어볼 질문'으로 보완합니다.</li>
+    <li><b>MCP 전송</b> — 프로세스 내 호출입니다. 운영이라면 HTTP 분리와 서버별 클라이언트 인증이 필요합니다.</li>
+    <li><b>운영 콘솔 일부 탭</b> — 대시보드·A2A·비용·Release Gate·Lake 탭의 일부 값이 화면 키 불일치로 비어 보입니다(평가·API 값은 정상). 수정 예정입니다.</li>
+  </ul>
+</div></section>
+
+<footer><div class="wrap">
+  © 0조 · CAFEPICK · LG CNS AI캠퍼스 「MCP 기반 Agentic AI」 최종 프로젝트 예시 · <a href="https://github.com/codelabai/cafepick">github.com/codelabai/cafepick</a> · <a href="https://cafepick.streamlit.app">cafepick.streamlit.app</a>
+  <div class="disc">※ 카픽·다온은행·모카빈 등 모든 회사와 인물, 점포, 상권 통계, 견적은 교육용 가상 데이터이며 실존하지 않습니다. 실제 창업·투자 판단에 사용할 수 없습니다.</div>
+</div></footer>
+
+<div id="lb" role="dialog" aria-label="화면 크게 보기"><p></p><img alt=""></div>
+<script>
+const lb=document.getElementById('lb'),li=lb.querySelector('img'),lp=lb.querySelector('p');
+document.querySelectorAll('.gal figure').forEach(f=>f.addEventListener('click',()=>{const i=f.querySelector('img');li.src=i.src;lp.textContent=f.querySelector('figcaption').textContent;lb.classList.add('on');lb.scrollTop=0}));
+lb.addEventListener('click',()=>lb.classList.remove('on'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')lb.classList.remove('on')});
+</script>
+</body>
+</html>
