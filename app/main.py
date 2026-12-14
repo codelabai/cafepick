@@ -253,9 +253,9 @@ def signup(body: SignupIn):
 # ---------------------------------------------------------------- 공통
 @app.get("/me")
 def me(c: Caller = Depends(require("report:read"))):
-    from .security.aserver import USERS
+    from .security.aserver import user_rec
     p = c.p
-    u = USERS.get(p.username, {})
+    u = user_rec(p.username)
     out = {"username": p.username, "name": p.name, "role": p.role, "role_label": ROLE_LABEL.get(p.role, p.role), "title": u.get("title", ""),
            "scope": sorted(p.scope), "max_class": p.max_class, "class_label": CLASS_LABEL[p.max_class], "today": settings.today.isoformat()}
     if p.role == "customer":
@@ -455,8 +455,8 @@ def run_view(run_id: str, c: Caller = Depends(require("report:read"))):
 
 
 def _user_name(u: str) -> str:
-    from .security.aserver import USERS
-    return USERS.get(u, {}).get("name", u)
+    from .security.aserver import user_rec
+    return user_rec(u).get("name") or u
 
 
 @app.get("/runs/{run_id}/trace")

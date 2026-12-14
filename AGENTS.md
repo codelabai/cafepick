@@ -38,6 +38,7 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 
 ## 주의사항
 
+- **가입 계정·프로필은 DATABASE_URL(Postgres·Neon)이 있으면 app/db.py 경유로 DB에 저장** — 없으면 JSON 파일(로컬). Cloud는 재부팅에 파일이 날아가고 자정에 state/live 폴더가 바뀌므로 라이브는 DATABASE_URL 필수. secrets→자식 프로세스 환경변수 브리지는 boot_api()가 한다. 로컬 검증은 pgserver(venv에 설치됨, requirements 아님)로 임시 Postgres를 띄우면 된다 — 단 postgres는 잡은 파이썬 프로세스가 살아 있어야 하고, 재기동 때 포트가 바뀌니 get_uri() 출력을 쓸 것.
 - **마스터 데이터(profiles.json 등)는 mtime 감지 캐시** — 가입·프로필 저장을 인가 서버(별도 프로세스)가 파일로 쓰므로, domain.data() 를 프로세스 캐시로 고집하면 가입 고객이 '없는 고객' 404 가 된다(2026-12-15 라이브 장애). 파일 직접 쓰기로 검증하는 회귀 테스트 test_customers_reread_after_external_write 있음.
 - **`_order`는 결제 전 실사(survey) 검증 필수** — 검증 없이 결제되던 버그 수정함(2026-12-13). runner.start 실패 시 자동 환불 보상 추가됨.
 - 인가서버는 password grant 미지원 — OAuth 코드+PKCE만. API 테스트는 ui/cf_client.py 흐름 참조.

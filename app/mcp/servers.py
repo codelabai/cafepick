@@ -426,7 +426,12 @@ def get_profile(customer_id: str) -> dict:
 
 @customer.tool(annotations=types.ToolAnnotations(title="고객 프로필 등록", readOnlyHint=False, destructiveHint=False, idempotentHint=True))
 def upsert_profile(customer_id: str, profile: dict) -> dict:
-    """회원가입·마이페이지에서 고객 조건을 저장한다. 분석 입력의 원천."""
+    """회원가입·마이페이지에서 고객 조건을 저장한다. 분석 입력의 원천.
+    DATABASE_URL 이 있으면 Postgres(재부팅·자정에도 유지), 없으면 live 데이터 파일(로컬 데모)."""
+    from .. import db
+    if db.enabled():
+        db.save_profile(customer_id, profile)
+        return {"customer_id": customer_id, "saved": True}
     path = settings.data_dir / "raw" / "customers" / "profiles.json"
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[customer_id] = profile

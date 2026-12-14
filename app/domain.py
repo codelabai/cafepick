@@ -65,7 +65,13 @@ def data() -> dict:
     key = str(root)
     if _DATA_CACHE.get("key") != key or _DATA_CACHE.get("sig") != sig:
         _DATA_CACHE.update(key=key, sig=sig, data=_load(key))
-    return _DATA_CACHE["data"]
+    d = _DATA_CACHE["data"]
+    from . import db                                   # Postgres 의 가입 고객 프로필을 파일 시드 위에 겹친다
+    if db.enabled():
+        extra = db.profiles()
+        if extra:
+            d = dict(d, profiles=d["profiles"] | extra)
+    return d
 
 
 def districts() -> dict[str, dict]:

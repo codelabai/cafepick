@@ -79,10 +79,11 @@ def guard_same_facts(src: str, new: str) -> bool:
 
 
 def make_llm():
-    if settings.gemini_key:
-        return RemoteLLM("gemini", settings.gemini_key)
+    """실제 LLM 우선순위: OpenAI(Codex/GPT 키) → Gemini → 없으면 모의(결정적). 둘 다 있으면 OpenAI."""
     if settings.openai_key:
         return RemoteLLM("openai", settings.openai_key)
+    if settings.gemini_key:
+        return RemoteLLM("gemini", settings.gemini_key)
     return MockLLM()
 
 
@@ -93,7 +94,8 @@ def polish(lines: list[str], agent: str, run_id: str, customer_id: str, escalate
     """에이전트 이름으로 모델 등급을 고르고(라우팅), 호출·토큰·비용을 실행 트리와 원장에 남긴다."""
     tier = route(agent, escalate, run_id)
     text_in = "\n".join(lines)
-    with tracing.span(f"llm:{agent}", "llm", model=MODEL_NAMES[tier] if LLM.remote else LLM.name, tier=tier) as attrs:
+    model = LLM._model(tier) if LLM.remote else LLM.name      # 공급자별 실제 모델명을 트리에 남긴다
+    with tracing.span(f"llm:{agent}", "llm", model=model, tier=tier) as attrs:
         out = LLM.rewrite(lines, tier)
         tin, tout = tokens_of(text_in) + prompt_overhead, tokens_of("\n".join(out))
         attrs.update(tokens_in=tin, tokens_out=tout)

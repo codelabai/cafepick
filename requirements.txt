@@ -9,6 +9,7 @@ python-dotenv==1.2.4
 python-multipart==0.0.20
 openpyxl==3.1.5
 redis==8.2.0
+psycopg[binary]==3.3.9
 # agents/MCP/observability (Day056-091)
 langgraph==1.2.25
 langgraph-checkpoint-sqlite==3.1.3

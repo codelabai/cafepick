@@ -89,7 +89,7 @@ def boot_api() -> str:
     time.sleep(1.0)
     env = dict(os.environ)
     try:
-        for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "REDIS_URL"):
+        for key in ("GEMINI_API_KEY", "OPENAI_API_KEY", "REDIS_URL", "DATABASE_URL"):
             if key not in env and st.secrets.get(key):
                 env[key] = str(st.secrets[key])
     except Exception:
