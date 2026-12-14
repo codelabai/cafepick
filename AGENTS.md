@@ -4,7 +4,7 @@
 
 ## 현재 상태 — 전부 완료
 
-- **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로 6시간마다 슬립 방지.
+- **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로가 매시간 슬립 방지(잠든 앱 깨우기 포함).
 - **GitHub**: https://github.com/codelabai/cafepick (public, branch `main`)
 - **테스트**: 62/62 통과 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 19초)
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
