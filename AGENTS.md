@@ -9,7 +9,7 @@
 - **테스트**: 62/62 통과 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 19초)
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
 - **UI 눈검증 완료**(AppTest): 랜딩·로그인·상권 탐색·주문(성공 경로)·진행·발행 리포트(서명자 이름 표시)·챗(그래프 근거)·상담 티켓·마이페이지·직원 콘솔 HITL 전체(서명→감사→발행)·운영 콘솔 8탭
-- **문서**: docs/ 8종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md` 그대로 따라 하면 됨
+- **문서**: docs/ 9종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md`, 기능 점검은 `docs/08_기능점검_여정지도.md`
 
 ## 실행
 
