@@ -25,7 +25,7 @@ DISCOUNT = re.compile(r"(깎아|깎을|할인|네고|에누리|권리금 ?조정
 HANDOFF = re.compile(r"(상담원|상담사|사람|직원|매니저|컨설턴트).{0,8}(연결|바꿔|통화|상담|얘기|만나)")
 REPORT = re.compile(r"리포트|점수|조건부|비추천|추천 ?이유|조건이 ?뭐|왜 ?(추천|비추천)|요약|손익분기|BEP")
 FRANCHISE = re.compile(r"프랜차이즈|가맹|폐점률|로열티|모카빈|카페온길|브루잉스톤")
-FIND = re.compile(r"(점포|매물|자리|가게).{0,10}(있어|있나|찾아|보여|추천|알려)|만 ?원 ?(이하|이내|아래|까지)|(테이크아웃|브런치|디저트|스터디).{0,8}(있어|보여|찾아|추천|점포)")
+FIND = re.compile(r"(점포|매물|자리|가게).{0,10}(있어|있나|찾아|보여|추천|알려)|만 ?원 ?(이하|이내|아래|까지)|(테이크아웃|브런치|디저트|스페셜티).{0,8}(있어|보여|찾아|추천|점포)")
 EMB = HashEmbedder("synonym")
 
 
@@ -179,7 +179,7 @@ def _find(q: str, cid: str) -> dict:
     from ..mcp.servers import search_shops
     m = re.search(r"([\d,]+)\s*만\s*원", q)
     budget = int(m.group(1).replace(",", "")) if m else (customers().get(cid, {}).get("budget", 0) if "예산" in q else 0)
-    concept = next((c for c in ("테이크아웃", "브런치 카페", "디저트 카페", "스터디 카페") if c.replace(" 카페", "") in q or c in q), "")
+    concept = next((c for c in ("테이크아웃", "브런치 카페", "디저트 카페", "스페셜티 바") if c.split()[0] in q), "")
     dids = find_districts(q)
     rows = search_shops(district_id=dids[0] if dids else "", concept=concept, max_total=budget)
     rows = [r for r in rows if r["survey"]][:4]

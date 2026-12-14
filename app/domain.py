@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
 
 from .config import settings
 
@@ -43,7 +42,6 @@ class Principal:
         return self.role not in ("customer", "service")
 
 
-@lru_cache(maxsize=4)
 def _load(data_dir: str) -> dict:
     from pathlib import Path
     root = Path(data_dir)
@@ -53,8 +51,27 @@ def _load(data_dir: str) -> dict:
             "shops": {r["id"]: r for r in json.loads((root / "raw" / "listings" / "shops.json").read_text(encoding="utf-8"))}}
 
 
+_DATA_CACHE: dict = {}
+
+
 def data() -> dict:
-    return _load(str(settings.data_dir))
+    """마스터 데이터를 읽는다. 파일이 바뀌면 다시 읽는다 — 회원가입·마이페이지의 프로필 저장이
+    인가 서버 등 다른 프로세스에서 profiles.json 을 고치므로, 프로세스당 한 번만 읽는 캐시는
+    가입 고객을 '없는 고객'으로 만든다(2026-12-15)."""
+    root = settings.data_dir
+    files = (root / "manifest.json", root / "raw" / "customers" / "profiles.json",
+             root / "raw" / "customers" / "requests.json", root / "raw" / "listings" / "shops.json")
+    sig = tuple(f.stat().st_mtime_ns for f in files)
+    key = str(root)
+    if _DATA_CACHE.get("key") != key or _DATA_CACHE.get("sig") != sig:
+        _DATA_CACHE.update(key=key, sig=sig, data=_load(key))
+    d = _DATA_CACHE["data"]
+    from . import db                                   # Postgres 의 가입 고객 프로필을 파일 시드 위에 겹친다
+    if db.enabled():
+        extra = db.profiles()
+        if extra:
+            d = dict(d, profiles=d["profiles"] | extra)
+    return d
 
 
 def districts() -> dict[str, dict]:
