@@ -48,7 +48,6 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - 고객 리포트의 서명자는 `/my/reports`에서 `_user_name`으로 표시 이름 변환 — 아이디가 그대로 나오면 이 변환이 빠진 것.
 - 브라우저 자동화(AppTest) 팁: streamlit 폼 안의 체크박스는 set_value 후 run하지 말고, 클릭과 같은 run에 연쇄해야 반영됨. 직원 입장 버튼 키는 `st_<아이디>`, 고객은 `in_<아이디>`.
 - heredoc으로 긴 파일을 쓰면 잘린다 — write/edit 도구 사용. 배쉬 세션은 cwd가 리셋되므로 항상 `cd /d/git/202701/cafepick` 명시.
-- trippick은 다른 컴퓨터에서 작업 중 — 건드리지 말 것.
 
 ## 시연 시나리오 값 (실측)
 
