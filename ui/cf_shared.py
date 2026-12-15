@@ -39,11 +39,35 @@ def district_img(did: str, w: int = 800, h: int | None = 480) -> str:
     return unsplash(DISTRICT_IMG.get(did) or pool[sum(map(ord, did)) % len(pool)], w, h)
 
 
+# 맨 위로 버튼(푸터의 data-totop) — Streamlit 은 window 가 아니라 stMain 이 스크롤하므로 가장 가까운 스크롤 컨테이너를 올린다.
+# DOMPurify 가 onclick 속성을 지우므로 문서에 위임 리스너를 한 번만 심는다(세션마다 window 플래그로 중복 방지). 담긴 요소는 theme.css 가 숨긴다.
+TOTOP_JS = """<script id="totop-js">(() => {
+  if (window.__totop) return; window.__totop = true;
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target.closest && ev.target.closest("[data-totop]");
+    if (!btn) return;
+    ev.preventDefault();
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    for (let n = btn.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll" || oy === "overlay") && n.scrollHeight > n.clientHeight + 1) { n.scrollTo({top: 0, behavior}); return; }
+    }
+    window.scrollTo({top: 0, behavior});
+  });
+})();</script>"""
+
+
 def load_assets() -> None:
     """웹폰트·아이콘(@import) → 디자인 시스템(theme.css) → Tailwind 유틸리티 순. 스타일만 있는 st.html 은 화면 공간을 차지하지 않는다."""
     st.html("<style>" + "".join(f'@import url("{u}");' for u in WEB_FONTS) + "</style>")
     st.html(UI / "theme.css")
     st.html(UI / "tailwind.css")
+    st.html(TOTOP_JS, unsafe_allow_javascript=True)
+
+
+def totop() -> str:
+    """푸터의 맨 위로 버튼 — 꾸밈은 theme.css 의 .cf-top, 동작은 TOTOP_JS."""
+    return ('<button type="button" class="cf-top" data-totop aria-label="맨 위로 이동" title="맨 위로"><span class="cf-top-cup" aria-hidden="true"><i class="fa-solid fa-mug-hot"></i></span><span class="cf-top-tx"><b>맨 위로</b><small>Top · Refill</small></span></button>')
 
 
 def esc(x) -> str:
@@ -180,9 +204,9 @@ def footer() -> None:
           <ul class="space-y-2 text-[.83rem]"><li>{icon("building-columns", "mr-1.5 text-caramel-light")}다온은행 — 창업자금 견적</li>
             <li>{icon("store", "mr-1.5 text-caramel-light")}모카빈 — 가맹 견적</li></ul></div>
       </div>
-      <div class="border-t border-white/10"><div class="mx-auto flex max-w-site flex-wrap justify-between gap-2 px-5 py-5 text-[.75rem] md:px-10">
+      <div class="border-t border-white/10"><div class="mx-auto flex max-w-site flex-wrap items-center justify-between gap-2 px-5 py-5 text-[.75rem] md:px-10">
         <span>© 2027 cafepick by 카페픽(가상) · 교육용 데이터이며 실제 상권·점포가 아닙니다</span>
-        <span>OAuth 2.1 + PKCE · MCP × 7 · LangGraph · Photos by Unsplash</span></div></div>
+        <span>OAuth 2.1 + PKCE · MCP × 7 · LangGraph · Photos by Unsplash</span>{totop()}</div></div>
     </footer>''')
 
 
