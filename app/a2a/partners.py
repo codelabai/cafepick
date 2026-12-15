@@ -1,6 +1,6 @@
 """제휴사 A2A 에이전트 2곳(가상) — 다온은행 '창업자금 대출 견적' · 모카빈 '프랜차이즈 가맹 견적'. (Day072~075)
 
-카픽 밖의 회사가 운영하는 에이전트라 MCP Tool 이 아니라 A2A 로 협업한다(Day075 경계: 다른 조직·자율 판단 → A2A).
+카페픽 밖의 회사가 운영하는 에이전트라 MCP Tool 이 아니라 A2A 로 협업한다(Day075 경계: 다른 조직·자율 판단 → A2A).
 실행: uvicorn app.a2a.partners:bank_app --port 8072 · uvicorn app.a2a.partners:franchise_app --port 8073
 
 - GET  /.well-known/agent-card.json   ES256 서명된 Agent Card (회사마다 다른 서명 키)

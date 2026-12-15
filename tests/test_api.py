@@ -42,6 +42,24 @@ def test_customer_flow_via_api(client, auth):
     assert pays[0]["amount"] == 49000 and pays[0]["refund"] is None            # 발행됐으므로 환불 없음(약관 제2조)
 
 
+def test_customers_reread_after_external_write(client, auth):
+    """가입·프로필 저장은 인가 서버(별도 프로세스)가 profiles.json 을 고친다 — API 프로세스가 캐시만 보고
+    가입 고객을 '없는 고객'으로 거절하지 않아야 한다(2026-12-15 라이브 장애)."""
+    from app.config import settings
+    from app.domain import customers
+    customers()                                                   # 캐시 프라이밍
+    path = settings.data_dir / "raw" / "customers" / "profiles.json"
+    backup = path.read_bytes()
+    try:
+        rows = json.loads(backup)
+        rows["C999"] = {"customer_id": "C999", "username": "ext-write", "name": "외부기록"}
+        path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+        assert "C999" in customers()
+    finally:
+        path.write_bytes(backup)
+    assert "C999" not in customers()
+
+
 def test_order_guards(client, auth):
     assert client.post("/orders", json={"shop_id": "SH-1004", "agree": True}, headers=auth("sohee")).status_code == 400   # 실사 미등록
     assert client.post("/orders", json={"shop_id": "SH-1002", "agree": False}, headers=auth("sohee")).status_code == 400  # 약관 미동의

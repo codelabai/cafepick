@@ -1,13 +1,13 @@
 # MODEL_CARD — 모델·데이터·한계 (Day112)
 
 ## 시스템
-- 이름: CAFEPICK 창업 분석 멀티에이전트 (카픽, 가상)
+- 이름: CAFEPICK 창업 분석 멀티에이전트 (카페픽, 가상)
 - 용도: 카페 창업 희망 고객에게 점포별 '심화 리포트'(상권 타당성 분석)를 만들어 주고, 인증 창업 컨설턴트가 서명한 뒤 발행한다
 - 사용하지 않는 용도: 상권 투기 조언·수익 보장·대출·가맹 심사 결정(견적은 제휴사가 낸 참고값)
 
 ## 모델
 - 기본: 모의 추출형(`mock-extractive`) — 문장을 다듬지 않고 근거 문장을 그대로 쓴다(결정적)
-- 실제 연결: `GEMINI_API_KEY`(gemini-2.5-flash-lite → 재작성 2회째 flash) 또는 `OPENAI_API_KEY`
+- 실제 연결: `GEMINI_API_KEY`(gemini-3.5-flash-lite → 재작성 2회째 gemini-3.5-flash, `GEMINI_MODEL_*` 로 변경) 또는 `OPENAI_API_KEY`
 - LLM 이 하지 않는 일: 분석·점수(규칙), 숫자(Tool), 브랜드 입점·폐점률(관계 그래프), 손익·창업 비용(계산)
 
 ## 데이터

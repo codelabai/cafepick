@@ -101,16 +101,55 @@ def _users_file():
 
 
 def load_registered() -> None:
-    """회원가입으로 만들어진 계정을 상태 폴더에서 다시 읽는다(재시작해도 유지)."""
+    """회원가입으로 만들어진 계정을 다시 읽는다. DATABASE_URL(Postgres·Neon)이 있으면 거기서 — 파일은
+    Cloud 재부팅·자정 롤오버에 사라지므로(2026-12-15). 파일에만 있는 계정은 Postgres 로 이관한다."""
     import json as _json
-    f = _users_file()
-    if f.exists():
-        for rec in _json.loads(f.read_text(encoding="utf-8")):
-            username = rec.pop("username")
-            pw = rec.pop("pw")
-            if username not in USERS:
-                USERS[username] = rec
-                PASSWORDS[username] = pw
+    from .. import db
+    if db.enabled():
+        try:
+            rows = db.load_users()
+        except Exception as e:
+            import logging
+            logging.warning("postgres 계정 로드 실패 — 가입 계정 없이 시작: %s", e)
+            rows = []
+        f = _users_file()
+        if f.exists():                                  # 파일 시대 계정 이관(1회성)
+            for rec in _json.loads(f.read_text(encoding="utf-8")):
+                if not any(r["username"] == rec["username"] for r in rows):
+                    try:
+                        db.save_user(rec["username"], rec["pw"], {k: v for k, v in rec.items() if k not in ("username", "pw")})
+                        rows.append(rec)
+                    except Exception as e:
+                        import logging
+                        logging.warning("계정 이관 실패(%s): %s", rec.get("username"), e)
+    else:
+        f = _users_file()
+        rows = _json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    for rec in rows:
+        username = rec.pop("username")
+        pw = rec.pop("pw")
+        if username not in USERS:
+            USERS[username] = rec
+            PASSWORDS[username] = pw
+
+
+def persist_user(username: str) -> None:
+    """방금 만든 계정 1건을 저장한다. Postgres 가 있으면 거기에, 없으면 JSON 파일에."""
+    from .. import db
+    if db.enabled():
+        db.save_user(username, PASSWORDS[username], dict(USERS[username]))
+    else:
+        save_registered()
+
+
+def user_rec(username: str) -> dict:
+    """계정 속성 조회 — 메모리에 없으면 Postgres 를 들여다본다(API 프로세스는 가입을 모를 수 있으므로)."""
+    rec = USERS.get(username)
+    if rec is not None:
+        return rec
+    from .. import db
+    r = db.find_user(username)
+    return {k: v for k, v in r.items() if k != "pw"} if r else {}
 
 
 def save_registered() -> None:
@@ -309,7 +348,7 @@ def register(username: str = Form(), password: str = Form(), name: str = Form(),
     cid = f"C{seq}"
     USERS[username] = {"name": name.strip(), "role": "customer", "customer_id": cid}
     PASSWORDS[username] = hash_pw(password)
-    save_registered()
+    persist_user(username)
     if budget or concept or age_band:      # 온보딩에서 받은 조건이 있으면 프로필 원천에도 저장
         try:
             from ..mcp.servers import call as mcp_call
@@ -318,8 +357,9 @@ def register(username: str = Form(), password: str = Form(), name: str = Form(),
                 "career": "", "cafe_exp": "없음", "budget": budget or 5000, "own_capital": round((budget or 5000) * 0.7),
                 "loan_plan": round((budget or 5000) * 0.3), "credit_band": "4~6등급", "concept": concept or "테이크아웃",
                 "hope_zones": json.loads(hope_zones or "[]"), "purpose": "", "channel": "앱 푸시", "wishlist": []}})
-        except Exception:
-            pass                            # 프로필은 마이페이지에서 다시 저장할 수 있다
+        except Exception as e:
+            import logging
+            logging.warning("가입 프로필 저장 실패(%s): %s — 마이페이지에서 다시 저장해야 합니다", cid, e)
     return {"username": username, "customer_id": cid, "name": name.strip(), "registered": True}
 
 

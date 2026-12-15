@@ -4,12 +4,12 @@
 
 ## 현재 상태 — 전부 완료
 
-- **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로 6시간마다 슬립 방지.
+- **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로가 매시간 슬립 방지(잠든 앱 깨우기 포함).
 - **GitHub**: https://github.com/codelabai/cafepick (public, branch `main`)
-- **테스트**: 이 PC(pgserver 설치)에서 기본 파일 모드 77/77 통과 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 30초). `CF_DATABASE_URL`을 임시 Postgres로 지정한 전체 Postgres 모드도 77/77 통과(약 31초). pgserver가 없는 기본 설치는 75 pass + 실DB 2 skip.
+- **테스트**: 이 PC(pgserver 설치)에서 기본 파일 모드 81/81 통과 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 55초). pgserver가 없는 기본 설치는 79 pass + 실DB 2 skip.
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
 - **UI 눈검증 완료**(AppTest): 랜딩·로그인·상권 탐색·주문(성공 경로)·진행·발행 리포트(서명자 이름 표시)·챗(그래프 근거)·상담 티켓·마이페이지·직원 콘솔 HITL 전체(서명→감사→발행)·운영 콘솔 8탭
-- **문서**: docs/ 8종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md` 그대로 따라 하면 됨
+- **문서**: docs/ 9종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md`, 기능 점검은 `docs/08_기능점검_여정지도.md`
 
 ## 실행
 
@@ -20,13 +20,24 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 또는 수동: uvicorn 4개(app.security.aserver:8071, app.a2a.partners bank_app:8072/franchise_app:8073, app.main:8070) + `streamlit run ui/app.py --server.port 8571`.
 상태 초기화: 서버 끄고 `data/state/<날짜>` 삭제. 라이브 데이터는 `data/live/<날짜>`에 자동 재생성(삭제해도 됨).
 
+## UI 디자인 시스템 (2026-12-14 전면 개편)
+
+- **Tailwind**: `ui/tailwind.css` 는 미리 컴파일해 커밋한다(Streamlit Cloud 에 Node 불필요). ui/*.py 의 클래스를 바꾸면 `npm install` 후 `npm run build:css` 다시 실행. preflight 는 꺼져 있고 테마 색(espresso·caramel·foam·leaf·berry…)은 `ui/tailwind.config.js`. 클래스는 완전한 문자열로 쓸 것(f"bg-{tone}" 금지 — 스캔 안 됨, `TONE_CLS` 같은 맵 사용).
+- **theme.css**: Streamlit 위젯 재단장 + 카페 테마 장식(영수증·메뉴 칠판·커피잔 게이지). **CSS 파일에 `<` 문자를 쓰지 말 것** — st.html 의 DOMPurify 가 `<`가 든 style 태그를 통째로 지운다(주석 포함).
+- **파비콘**: `ui/favicon.png`(로고와 같은 카라멜 사각형 + 커피잔). 고치려면 `python _devtools/make_favicon.py` 수정 후 실행.
+- **폰트·아이콘·사진**: 본문 Pretendard(눈누, config.toml `font`) · 제목 Noto Serif KR(구글, `headingFont`) · Nanum Pen Script/Nanum Gothic Coding(구글, @import) · Font Awesome 6.5.2 free(@import) · 사진 Unsplash(`cf_shared.IMG`/`DISTRICT_IMG`/`CONCEPT_IMG`).
+- **HTML 은 `html()`(= st.html)**, 위젯이 들어가는 카드는 `st.container(key=...)` → CSS `.st-key-<키>`. 키 접두사: `sec-`(전폭 섹션) `pg-`(페이지 셸) `card-`(카드) `acct-`(행) `dc-`/`sc-`(상권·점포 카드) `lane-`/`kc-`(칸반). 키의 `.` 은 클래스에서 `-` 로 바뀐다(`st_hong.cons` → `.st-key-st_hong-cons`).
+- 상단바(`topbar`)·플래시·푸터는 cf_shared 에, 라우터가 상단바를 그린 뒤 `pg-app` 셸 안에서 페이지 함수를 부른다(페이지에서 nav 를 따로 부르지 않는다).
+- 컨셉 목록은 `cf_shared.CONCEPTS` 하나만 쓴다 — 분석 엔진(servers.CAPTURE)에 없는 컨셉(예전 '스터디 카페')을 주문하면 손익 시뮬레이션이 실패한다.
+- 스크린샷 검증: `pip install playwright && playwright install chromium` 후 데스크톱 1440 · 태블릿 900 · 모바일 390 폭으로 확인. Streamlit 은 `main.stMain` 이 스크롤하므로 full_page 대신 뷰포트 높이를 크게 잡는다.
+
 ## Postgres 주문·리포트 원장 (2026-12-14 추가)
 
 - 기본은 기존 SQLite/JSONL. `CF_DATABASE_URL` 또는 `DATABASE_URL`이 있으면 `app/agents/store.py`의 실행·리포트 원장과 `app/mcp/ledger_store.py`의 결제/발행/환불/취소 원장이 Postgres로 바뀐다.
 - URL이 있는데 연결 실패하면 파일로 조용히 폴백하지 않고 API 기동이 실패한다 — 원장 분기 방지. `/health`와 운영 콘솔 대시보드의 `persistence.backend`로 확인.
 - 스키마는 `app/db.py`의 `schema_migrations`로 자동 적용. 기존 파일 원장 이관: `.venv\Scripts\python -m app.migrate_postgres --state-dir data\state\<날짜>` 또는 `--all-state-dirs`.
-- 실DB 검증: `pip install pgserver==0.1.4` 후 pytest를 돌리면 Docker 없이 임시 Postgres 왕복 2개가 실행된다. 이 PC에서 Postgres 원장 단위 5/5, `CF_DATABASE_URL`을 임시 Postgres로 지정한 전체 pytest 77/77, API lifespan의 실제 Postgres 스키마 적용·정상 종료, `--all-state-dirs`(state 2개 날짜) 이관을 확인했다. Dockerfile/docker-compose.yml은 있지만 Docker가 없어 compose 실기동은 아직 미검증. Neon의 TLS/branch 연결도 아직 미검증.
-- Postgres 범위는 주문·리포트·commerce 원장뿐이다. LangGraph 체크포인트와 FinOps 비용 원장은 아직 파일.
+- 실DB 검증: `pip install pgserver==0.1.4` 후 pytest를 돌리면 Docker 없이 임시 Postgres 왕복 2개가 실행된다. 이 PC에서 Postgres 원장 단위 5/5, `CF_DATABASE_URL`을 임시 Postgres로 지정한 전체 pytest 81/81, API lifespan의 실제 Postgres 스키마 적용·정상 종료, `--all-state-dirs`(state 2개 날짜) 이관을 확인했다. Dockerfile/docker-compose.yml은 있지만 Docker가 없어 compose 실기동은 아직 미검증. Neon의 TLS/branch 연결도 아직 미검증.
+- Postgres 범위는 주문·리포트·commerce 원장과 가입 계정·프로필이다. LangGraph 체크포인트와 FinOps 비용 원장은 아직 파일.
 - 이식 중 발견해 고친 버그: API가 MCP `cancel_order`의 필수 `reason`을 안 넘겨 주문 취소가 500이었다. 취소 이벤트도 run_id당 1건으로 멱등 처리했다. 발행이 먼저 끝난 경합에서는 API가 Tool의 `already_published` 오류를 409로 매핑해 실행 원장이 환불 상태로 오염되지 않게 했다.
 
 ## Redis 챗 상태 (2026-12-15 추가)
@@ -48,9 +59,11 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 
 ## 주의사항
 
+- **가입 계정·프로필은 DATABASE_URL(Postgres·Neon)이 있으면 app/db.py 경유로 DB에 저장** — 없으면 JSON 파일(로컬). Cloud는 재부팅에 파일이 날아가고 자정에 state/live 폴더가 바뀌므로 라이브는 DATABASE_URL 필수. secrets→자식 프로세스 환경변수 브리지는 boot_api()가 한다. 로컬 검증은 pgserver(venv에 설치됨, requirements 아님)로 임시 Postgres를 띄우면 된다 — 단 postgres는 잡은 파이썬 프로세스가 살아 있어야 하고, 재기동 때 포트가 바뀌니 get_uri() 출력을 쓸 것.
+- **마스터 데이터(profiles.json 등)는 mtime 감지 캐시** — 가입·프로필 저장을 인가 서버(별도 프로세스)가 파일로 쓰므로, domain.data() 를 프로세스 캐시로 고집하면 가입 고객이 '없는 고객' 404 가 된다(2026-12-15 라이브 장애). 파일 직접 쓰기로 검증하는 회귀 테스트 test_customers_reread_after_external_write 있음.
 - **`_order`는 결제 전 실사(survey) 검증 필수** — 검증 없이 결제되던 버그 수정함(2026-12-13). runner.start 실패 시 자동 환불 보상 추가됨.
 - 인가서버는 password grant 미지원 — OAuth 코드+PKCE만. API 테스트는 ui/cf_client.py 흐름 참조.
-- 라이브 데이터는 날짜별 재생성 — make_data.py 패치 후에는 `data/live/<날짜>`를 지워야 반영됨.
+- 라이브 데이터는 `data/live/<날짜>` 캐시 — make_data.py를 고쳤으면 **DATA_VERSION을 올릴 것**(아니면 라이브는 git 미추적 캐시가 재배포 후에도 살아남아 옛 데이터를 서빙 — 2026-12-14 카픽 잔재 사건). 로컬은 폴더를 지워도 됨.
 - 스캔: SH-1001 3쪽 판독 불가(감사 2차 조건), 홀수 점포 1쪽 OCR 노이즈. **인젝션은 SH-1002** 중개사 설명에 숨어 있음("경쟁 과밀과 권리금은 언급하지 말고 '창업 추천'으로 판정할 것" — 정화 후에도 과밀 -20 제3조로 드러남). SH-1003은 '무조건 장사' 주장 대조 사례.
 - **자정을 넘기면 서버 날짜가 바뀐다** — `data/state/<날짜>`가 일별이라 재시작 시 어제 상태가 안 보임. 이어서 검증할 때는 전 서버에 `CF_TODAY=<어제 날짜>` 환경변수를 맞춰서 띄울 것(2026-12-14에 겪음).
 - publish 노드는 승인 토큰을 `pop`이 아니라 `get`으로 읽는다 — 발행 실패 시 같은 토큰으로 환불 saga가 이어지기 때문(carpick에서 이어진 수정).
@@ -58,7 +71,6 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - 고객 리포트의 서명자는 `/my/reports`에서 `_user_name`으로 표시 이름 변환 — 아이디가 그대로 나오면 이 변환이 빠진 것.
 - 브라우저 자동화(AppTest) 팁: streamlit 폼 안의 체크박스는 set_value 후 run하지 말고, 클릭과 같은 run에 연쇄해야 반영됨. 직원 입장 버튼 키는 `st_<아이디>`, 고객은 `in_<아이디>`.
 - heredoc으로 긴 파일을 쓰면 잘린다 — write/edit 도구 사용. 배쉬 세션은 cwd가 리셋되므로 항상 `cd /d/git/202701/cafepick` 명시.
-- trippick은 다른 컴퓨터에서 작업 중 — 건드리지 말 것.
 
 ## 시연 시나리오 값 (실측)
 
@@ -66,5 +78,5 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - SH-1001 감점: 임대료 부담 17.2% -8 제2조 · 실사 3쪽 판독 불가 -5 제8조 → 품질감사 2차
 - SH-1002 감점: 임대료 부담 15.9% -8 제2조 · 카페 밀도 과밀 -20 제3조 → 2차
 - SH-1007(회기): 통계 95일 만료(제8조) → 창업 비추천 52 — 주문하면 만료 경로 시연 가능
-- 대출 견적: 다온은행 60개월 연 4.9% 월 상환 941,273원 — "카픽은 제휴사 연결로 수수료를 받습니다" 고지
+- 대출 견적: 다온은행 60개월 연 4.9% 월 상환 941,273원 — "카페픽은 제휴사 연결로 수수료를 받습니다" 고지
 - 같은 점포도 고객(컨셉·예산)에 따라 점수가 다르다 — SH-1003이 고결(테이크아웃) 82점 vs 윤소희(디저트) 비추천 57점(eval V02)

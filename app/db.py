@@ -1,18 +1,32 @@
-"""PostgreSQL 연결·스키마 마이그레이션. (Day014 PostgreSQL, Day060 내구성)
+"""PostgreSQL 연결·스키마 마이그레이션과 가입 계정·프로필 영속 계층. (Day014 PostgreSQL, Day060 내구성)
 
-주문·리포트 원장은 CF_DATABASE_URL(또는 DATABASE_URL)이 있을 때만 Postgres를 쓴다.
-URL이 없으면 교육용 기본값인 SQLite/JSONL 파일 저장소를 그대로 쓴다. URL이 있는데 연결할 수 없으면
-파일 저장소로 조용히 되돌아가지 않고 명확히 실패한다 — 같은 주문이 두 원장에 갈라져 기록되는 것을 막기 위해서다.
+`CF_DATABASE_URL`(또는 `DATABASE_URL`)이 있으면 다음을 같은 Postgres(Neon 등)에 둔다.
+
+- 주문·실행·리포트·commerce 원장
+- 회원가입 계정(`cf_users`)과 가입 고객 프로필(`cf_profiles`)
+
+URL이 없으면 교육용 기본값인 SQLite/JSON 파일 저장소를 그대로 쓴다. 주문·리포트 원장은 URL이 있는데
+연결할 수 없으면 파일 저장소로 조용히 되돌아가지 않고 명확히 실패한다 — 같은 주문이 두 원장에 갈라져
+기록되는 것을 막기 위해서다. 가입 계정·프로필 읽기는 화면이 멈추지 않게 실패를 로그로 남기고 캐시/빈 값을 쓴다.
+
+Streamlit Cloud 는 재부팅·재배포 때 컨테이너 로컬 파일이 git 상태로 초기화된다. 가입 계정과 프로필을
+파일에만 두면 재부팅 순간 사라지고, 날짜별 state/live 폴더 구조라 자정을 넘겨도 사라진다(2026-12-15 대응).
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import time
 from urllib.parse import urlsplit
 
 from .config import settings
 
+log = logging.getLogger("cafepick.db")
+
 ADVISORY_LOCK_KEY = 20270114
+URL = settings.database_url.strip()
+PROFILES_TTL = 5.0          # 가입 직후 주문까지 보통 수십 초가 걸리므로 5초 캐시로 충분하다
 
 
 CORE_SCHEMA = [
@@ -143,7 +157,21 @@ COMMERCE_SCHEMA = [
     "CREATE UNIQUE INDEX IF NOT EXISTS commerce_cancel_run_uidx ON commerce_events(run_id) WHERE kind = 'cancels'",
 ]
 
-MIGRATIONS = [(1, "core order/report ledger", CORE_SCHEMA), (2, "commerce append-only ledger", COMMERCE_SCHEMA)]
+
+ACCOUNT_SCHEMA = [
+    "CREATE TABLE IF NOT EXISTS cf_users("
+    " username text PRIMARY KEY, pw text NOT NULL, rec jsonb NOT NULL,"
+    " created_at timestamptz NOT NULL DEFAULT now())",
+    "CREATE TABLE IF NOT EXISTS cf_profiles("
+    " customer_id text PRIMARY KEY, profile jsonb NOT NULL,"
+    " updated_at timestamptz NOT NULL DEFAULT now())",
+]
+
+MIGRATIONS = [(1, "core order/report ledger", CORE_SCHEMA), (2, "commerce append-only ledger", COMMERCE_SCHEMA),
+              (3, "registered users and customer profiles", ACCOUNT_SCHEMA)]
+
+_ready = False
+_profiles_cache: dict = {"at": 0.0, "rows": {}}
 
 
 def normalize_database_url(url: str) -> str:
@@ -157,6 +185,10 @@ def normalize_database_url(url: str) -> str:
 
 def using_postgres() -> bool:
     return bool(settings.database_url)
+
+
+def enabled() -> bool:
+    return bool(URL)
 
 
 def canonical_event_key(rec: dict) -> str:
@@ -175,7 +207,7 @@ def connect_postgres(url: str | None = None):
         from psycopg.rows import dict_row
     except ImportError as e:
         raise RuntimeError("psycopg가 필요합니다 — pip install -r requirements.txt") from e
-    conn = psycopg.connect(normalize_database_url(raw), row_factory=dict_row, autocommit=True)
+    conn = psycopg.connect(normalize_database_url(raw), row_factory=dict_row, autocommit=True, connect_timeout=10)
     apply_migrations(conn)
     return conn
 
@@ -211,3 +243,79 @@ def backend_info(url: str | None = None) -> dict:
     u = urlsplit(normalize_database_url(raw))
     return {"backend": "postgres", "postgres": True, "host": u.hostname or "", "port": u.port or 5432,
             "database": u.path.lstrip("/"), "user": u.username or ""}
+
+
+# ---------------------------------------------------------------- 가입 계정·고객 프로필
+# 연결은 호출마다 열고 닫는다(풀 없음). 가입·프로필 저장은 분당 몇 건 이하의 데모 트래픽이라
+# 연결 비용이 무시할 수준이고, Neon 의 autosuspend 와도 충돌하지 않는다.
+def _conn():
+    import psycopg
+    return psycopg.connect(normalize_database_url(URL), autocommit=True, connect_timeout=10)
+
+
+def _ensure() -> None:
+    """계정·프로필 테이블을 포함한 마이그레이션이 적용됐는지 프로세스당 한 번 확인한다."""
+    global _ready
+    if _ready:
+        return
+    conn = connect_postgres(URL)
+    conn.close()
+    _ready = True
+    log.info("postgres schema ready")
+
+
+def save_user(username: str, pw: str, rec: dict) -> None:
+    """계정 1건을 넣거나 덮어쓴다. pw 는 PBKDF2 해시(평문 아님)."""
+    from psycopg.types.json import Jsonb
+    _ensure()
+    with _conn() as c:
+        c.execute("INSERT INTO cf_users(username, pw, rec) VALUES(%s, %s, %s)"
+                  " ON CONFLICT(username) DO UPDATE SET pw = EXCLUDED.pw, rec = EXCLUDED.rec",
+                  (username, pw, Jsonb(rec)))
+
+
+def load_users() -> list[dict]:
+    """전체 계정을 돌려준다 — [{'username':…, 'pw':…, ...rec}]."""
+    _ensure()
+    with _conn() as c:
+        rows = c.execute("SELECT username, pw, rec FROM cf_users").fetchall()
+    return [{"username": u, "pw": pw, **rec} for u, pw, rec in rows]
+
+
+def find_user(username: str) -> dict | None:
+    """계정 1건 조회 — API 프로세스의 표시 이름 변환용 읽기 전용 통로."""
+    if not enabled():
+        return None
+    try:
+        _ensure()
+        with _conn() as c:
+            r = c.execute("SELECT pw, rec FROM cf_users WHERE username = %s", (username,)).fetchone()
+    except Exception as e:                      # 읽기 실패가 화면을 죽이지는 않게
+        log.warning("find_user 실패(%s): %s", username, e)
+        return None
+    return ({"pw": r[0], **r[1]} if r else None)
+
+
+def save_profile(customer_id: str, profile: dict) -> None:
+    from psycopg.types.json import Jsonb
+    _ensure()
+    with _conn() as c:
+        c.execute("INSERT INTO cf_profiles(customer_id, profile) VALUES(%s, %s)"
+                  " ON CONFLICT(customer_id) DO UPDATE SET profile = EXCLUDED.profile, updated_at = now()",
+                  (customer_id, Jsonb(profile)))
+    _profiles_cache["at"] = 0.0                 # 방금 쓴 값이 바로 보이게
+
+
+def profiles() -> dict[str, dict]:
+    """가입 고객 프로필 전체. 5초 TTL 캐시 — 시드 프로필(C201~)은 파일이 원천이고 여기엔 가입분만 있다."""
+    if time.time() - _profiles_cache["at"] < PROFILES_TTL:
+        return dict(_profiles_cache["rows"])
+    try:
+        _ensure()
+        with _conn() as c:
+            rows = c.execute("SELECT customer_id, profile FROM cf_profiles").fetchall()
+    except Exception as e:
+        log.warning("profiles 읽기 실패 — 캐시 유지: %s", e)
+        return dict(_profiles_cache["rows"])
+    _profiles_cache.update(at=time.time(), rows={cid: p for cid, p in rows})
+    return dict(_profiles_cache["rows"])

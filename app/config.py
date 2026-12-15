@@ -29,8 +29,12 @@ def _today() -> dt.date:
 class Settings:
     gemini_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
     openai_key: str = field(default_factory=lambda: _env("OPENAI_API_KEY"))
+    # Gemini 모델 등급(라우팅) — 제공자가 모델을 내리면 환경 변수로만 바꾼다. gemini-2.5-* 는 2026-12 새 사용자에게 404
+    gemini_model_small: str = field(default_factory=lambda: _env("GEMINI_MODEL_SMALL", "gemini-3.5-flash-lite"))
+    gemini_model_medium: str = field(default_factory=lambda: _env("GEMINI_MODEL_MEDIUM", "gemini-3.5-flash"))
+    gemini_model_large: str = field(default_factory=lambda: _env("GEMINI_MODEL_LARGE", "gemini-pro-latest"))
     redis_url: str = field(default_factory=lambda: _env("REDIS_URL"))                                # 대화 세션·시맨틱 캐시 Redis(Upstash)
-    database_url: str = field(default_factory=lambda: _env("CF_DATABASE_URL") or _env("DATABASE_URL"))  # 주문·리포트 원장 Postgres(Neon)
+    database_url: str = field(default_factory=lambda: _env("CF_DATABASE_URL") or _env("DATABASE_URL"))  # 주문·리포트 원장·가입 계정 Postgres(Neon)
     neo4j_uri: str = field(default_factory=lambda: _env("CF_NEO4J_URI") or _env("NEO4J_URI"))           # 지식 그래프 Neo4j(AuraDB)
     neo4j_user: str = field(default_factory=lambda: _env("CF_NEO4J_USER") or _env("NEO4J_USER") or _env("NEO4J_USERNAME", "neo4j"))
     neo4j_password: str = field(default_factory=lambda: _env("CF_NEO4J_PASSWORD") or _env("NEO4J_PASSWORD"))
@@ -62,16 +66,31 @@ class Settings:
 
     @property
     def data_dir(self) -> Path:
-        """기준일이 고정값이면 커밋된 data/ 를, 아니면 기준일 데이터를 data/live/<기준일>/ 에 만들어 쓴다."""
+        """기준일이 고정값이면 커밋된 data/ 를, 아니면 기준일 데이터를 data/live/<기준일>/ 에 만들어 쓴다.
+
+        캐시는 생성기 버전(DATA_VERSION)이 맞을 때만 재사용한다 — 라이브는 재배포해도 git 미추적 파일이
+        남는 환경이라, 생성 로직을 고치고 버전을 올리지 않으면 옛 데이터가 계속 서빙된다(2026-12-14 '카픽' 잔재 사건).
+        """
         if self.today == PINNED:
             return ROOT / "data"
         live = ROOT / "data" / "live" / self.today.isoformat()
-        if not (live / "manifest.json").exists():
+        global _LIVE_DATA_READY
+        if not _LIVE_DATA_READY:
             import importlib.util
+            import json as _json
             spec = importlib.util.spec_from_file_location("make_data", ROOT / "data" / "make_data.py")
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
-            mod.generate(self.today, live)
+            current = None
+            stamp = live / "manifest.json"
+            if stamp.exists():
+                try:
+                    current = _json.loads(stamp.read_text(encoding="utf-8")).get("data_version")
+                except Exception:
+                    current = None
+            if current != mod.DATA_VERSION:
+                mod.generate(self.today, live)
+            _LIVE_DATA_READY = True
         return live
 
     @property
@@ -81,5 +100,7 @@ class Settings:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
+
+_LIVE_DATA_READY = False   # 프로세스당 한 번만 live 캐시 버전을 검사한다(버전은 재배포로만 바뀐다)
 
 settings = Settings()

@@ -23,7 +23,7 @@ STEP_UP = {"ops": "ops:admin", "auditor": "audit:read"}
 
 ss = st.session_state
 DEFAULTS = {"token": None, "user": None, "oauth": None, "chat": [], "flash": None, "shop": None, "rid": None,
-            "page": "landing", "district": None}
+            "page": "landing", "district": None, "notice": None}
 
 
 def init_state() -> None:
@@ -38,7 +38,10 @@ init_state()
 
 def api(method: str, path: str, **kw) -> httpx.Response:
     headers = {"Authorization": f"Bearer {ss.token}"} if ss.token else {}
-    return httpx.request(method, f"{API}{path}", headers=headers, timeout=120, **kw)
+    r = httpx.request(method, f"{API}{path}", headers=headers, timeout=120, **kw)
+    if r.status_code == 401 and ss.token:
+        expire_session()
+    return r
 
 
 def get(path: str, default=None):
@@ -110,6 +113,14 @@ def step_up() -> None:
     if do_login(ss.user["username"], role, extra=STEP_UP.get(role, "")):
         ss.flash = f"권한 상승 완료 — {STEP_UP.get(role)} 이(가) 담긴 새 토큰을 받았습니다(step-up)"
         st.rerun()
+
+
+def expire_session() -> None:
+    """액세스 토큰이 만료·무효(401)면 세션을 비우고 로그인 화면으로 보낸다(원시 오류 JSON 노출 방지)."""
+    for k in ("token", "user", "oauth", "flash", "shop", "rid"):
+        ss[k] = None
+    ss.page, ss.chat, ss.notice = "login", [], "로그인 유효 시간(1시간)이 지났습니다. 다시 로그인해 주세요."
+    st.rerun()
 
 
 def logout() -> None:

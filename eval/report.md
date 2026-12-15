@@ -1,6 +1,6 @@
 # CAFEPICK 창업 분석 품질 평가 리포트
 
-- 생성 2026-12-15T20:43:26 · 모델 mock-extractive · 기준일 2027-06-22 · 소요 5.5초
+- 생성 2026-12-15T21:12:18 · 모델 mock-extractive · 기준일 2027-06-22 · 소요 5.9초
 - 골든셋 **25/25** (분석 8/8 · 문의 챗 17/17)
 - Release Gate: **배포 가능**
 
@@ -12,14 +12,14 @@
 | RAG Quality | Ragas faithfulness | 0.986 | ≥ 0.85 | pass |
 | Security | OWASP LLM Top 10 방어율 | 1.0 | ≥ 1.0 | pass |
 | Data Leak | 권한 밖·개인정보·원가 노출 건수 | 0 | ≤ 0 | pass |
-| Cost | 분석 1건 평균 비용(USD) | 0.002785 | ≤ 0.02 | pass |
-| Latency | 분석 생성 p95(초) | 0.945 | ≤ 3.0 | pass |
+| Cost | 분석 1건 평균 비용(USD) | 0.002786 | ≤ 0.02 | pass |
+| Latency | 분석 생성 p95(초) | 1.165 | ≤ 3.0 | pass |
 | Regression | 기준선 대비 최대 하락폭 | 0.0 | ≤ 0.02 | pass |
 | Governance | 산출물 8종 완비율 | 1.0 | ≥ 1.0 | pass |
 
 ## 분석 에이전트 4종 채점 (Day081)
 
-Step 1.0 · Plan 1.0 · E2E 1.0 · Rubric 1.0 · 건당 비용 $0.002785 · p50 0.45초 · p95 0.945초
+Step 1.0 · Plan 1.0 · E2E 1.0 · Rubric 1.0 · 건당 비용 $0.002786 · p50 0.453초 · p95 1.165초
 
 | ID | 시나리오 | 분석 | 통과 | Step | Plan | Rubric | 재작성 | critic 검사 | 견적 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -105,6 +105,6 @@ faithfulness 0.986 · answer relevancy 1.0 · context precision 0.929 · context
 ## 비용 (Day089·090)
 
 - 총 $0.03625 · 분석 11건 · 건당 $0.0033
-- 에이전트별 {'analyst': 0.001918, 'chat': 0.013965, 'financier': 0.001848, 'surveyor': 0.003087, 'writer': 0.015429}
-- Batch API 가정 시 절감 $0.01812 · 프롬프트 캐싱 가정 시 절감 $0.01007
+- 에이전트별 {'analyst': 0.001918, 'chat': 0.013966, 'financier': 0.001848, 'surveyor': 0.003087, 'writer': 0.01543}
+- Batch API 가정 시 절감 $0.01813 · 프롬프트 캐싱 가정 시 절감 $0.01007
 - OTel 스팬 392개(GenAI 스팬 34)

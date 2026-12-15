@@ -8,3 +8,4 @@ data/state/
 .pip.log
 .api_boot.log
 _tmp/
+node_modules/
