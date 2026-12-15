@@ -29,7 +29,13 @@ def _today() -> dt.date:
 class Settings:
     gemini_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
     openai_key: str = field(default_factory=lambda: _env("OPENAI_API_KEY"))
-    redis_url: str = field(default_factory=lambda: _env("REDIS_URL"))
+    redis_url: str = field(default_factory=lambda: _env("REDIS_URL"))                                # 대화 세션·시맨틱 캐시 Redis(Upstash)
+    database_url: str = field(default_factory=lambda: _env("CF_DATABASE_URL") or _env("DATABASE_URL"))  # 주문·리포트 원장 Postgres(Neon)
+    neo4j_uri: str = field(default_factory=lambda: _env("CF_NEO4J_URI") or _env("NEO4J_URI"))           # 지식 그래프 Neo4j(AuraDB)
+    neo4j_user: str = field(default_factory=lambda: _env("CF_NEO4J_USER") or _env("NEO4J_USER") or _env("NEO4J_USERNAME", "neo4j"))
+    neo4j_password: str = field(default_factory=lambda: _env("CF_NEO4J_PASSWORD") or _env("NEO4J_PASSWORD"))
+    neo4j_database: str = field(default_factory=lambda: _env("CF_NEO4J_DATABASE") or _env("NEO4J_DATABASE"))
+    neo4j_namespace: str = field(default_factory=lambda: _env("CF_NEO4J_NAMESPACE", "cafepick"))
     as_url: str = field(default_factory=lambda: _env("AS_URL", "http://127.0.0.1:8071"))                 # 인가 서버
     bank_url: str = field(default_factory=lambda: _env("BANK_URL", "http://127.0.0.1:8072"))       # 제휴사: 다온은행(창업자금 대출)
     franchise_url: str = field(default_factory=lambda: _env("FRANCHISE_URL", "http://127.0.0.1:8073"))   # 제휴사: 모카빈(프랜차이즈 가맹)

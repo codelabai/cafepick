@@ -7,7 +7,7 @@ from app.chat import service
 @pytest.fixture()
 def dojeon(who):
     service.HISTORY.clear()
-    service.CACHE.items.clear()
+    service.CACHE.clear()
     return who("dojeon")[0]
 
 

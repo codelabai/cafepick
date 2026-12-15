@@ -1,8 +1,8 @@
-"""그래프 저장소(인메모리). (Day019 그래프 모델, Day036~037)
+"""그래프 저장소(기본 인메모리, 선택 Neo4j). (Day019 그래프 모델, Day036~037)
 
-운영에서는 Neo4j 에 넣지만, 여기서는 같은 모델(라벨·관계·속성)을 파이썬 dict 로 들고 있다.
-to_cypher_script() 가 만든 CREATE 문을 Neo4j(AuraDB 등)에 붙여 넣으면 같은 그래프가 만들어지고,
-cypher.py 의 질의는 표준 Cypher 문법이라 Neo4j 에서도 그대로 실행된다(Neo4j 실행은 미검증).
+항상 같은 모델(라벨·관계·속성)의 인메모리 스냅샷을 먼저 만든다. `CF_NEO4J_URI`/`NEO4J_URI`가 있으면
+그 스냅샷을 Neo4j(AuraDB 등)에 MERGE로 동기화하고 읽기 전용 Cypher는 Neo4j에서 실행한다.
+주소가 없거나 연결에 실패하면 인메모리 실행기로 자동 전환된다.
 
 모든 관계는 근거 청크 id(evidence)를 가진다. 질의 결과에서 원문 청크로 바로 이동할 수 있고,
 열람 등급 밖 청크가 근거인 관계는 보이지 않게 거른다(carpick: 역할 대신 Knowledge Lake 분류 등급).
@@ -24,6 +24,11 @@ class KnowledgeGraph:
     edges: list[Edge] = field(default_factory=list)
     rejected: list[dict] = field(default_factory=list)         # 스키마 검증에서 버린 항목과 이유
     visible: dict[str, str] = field(default_factory=dict)      # chunk_id → 근거 청크 분류(public/internal/restricted)
+    backend: str = "memory"                                    # memory | neo4j
+    backend_error: str = ""                                    # 설정된 Neo4j 연결·동기화·질의 실패(타입명만)
+    neo4j: object | None = None                                # 활성 Neo4jBackend. 없으면 인메모리 실행
+    dataset: str = ""                                          # 그래프 내용 해시 — Neo4j 불변 스냅샷 키
+    namespace: str = "cafepick"                                # 같은 Neo4j DB를 다른 프로젝트와 나누는 접두 속성
 
     # ---------------------------------------------------------------- 구성
     def add_node(self, raw: dict) -> None:
@@ -63,7 +68,15 @@ class KnowledgeGraph:
         for e in self.edges:
             by_rel[e.type] = by_rel.get(e.type, 0) + 1
         return {"nodes": len(self.nodes), "edges": len(self.edges), "by_label": by_label, "by_rel": by_rel,
-                "rejected": len(self.rejected)}
+                "rejected": len(self.rejected), "backend": self.backend, "dataset": self.dataset}
+
+    def backend_info(self) -> dict:
+        """운영 화면용 그래프 저장소 상태. 비밀번호·연결 문자열은 넣지 않는다."""
+        from ..config import settings
+        active = self.neo4j is not None and self.backend == "neo4j"
+        return {"backend": "neo4j" if active else "memory", "neo4j": active, "configured": bool(settings.neo4j_uri),
+                "database": settings.neo4j_database or "default", "namespace": self.namespace, "dataset": self.dataset,
+                "error": self.backend_error}
 
     # ---------------------------------------------------------------- 내보내기
     def to_cypher_script(self) -> str:
@@ -127,4 +140,5 @@ def build_graph(chunks) -> KnowledgeGraph:
             except (ValidationError, ValueError) as err:
                 reason = err.errors()[0]["msg"] if isinstance(err, ValidationError) else str(err)
                 g.rejected.append({"item": e, "chunk": c.chunk_id, "reason": reason})
-    return g
+    from .neo4j_backend import attach_neo4j
+    return attach_neo4j(g)

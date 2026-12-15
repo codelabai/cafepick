@@ -48,6 +48,31 @@ def test_order_guards(client, auth):
     assert client.post("/orders", json={"shop_id": "SH-1002", "agree": True}, headers=auth("kim.cons")).status_code == 403  # 직원은 주문 불가
 
 
+def test_cancel_order_is_idempotent(client, auth):
+    from app.mcp.servers import _read
+    h = auth("gogyeol")
+    rid = client.post("/orders", json={"shop_id": "SH-1005", "consents": [], "agree": True}, headers=h).json()["run_id"]
+    first = client.post(f"/orders/{rid}/cancel", headers=h)
+    second = client.post(f"/orders/{rid}/cancel", headers=h)
+    assert first.status_code == second.status_code == 200
+    assert len([r for r in _read("cancels") if r["run_id"] == rid]) == 1
+    assert len([r for r in _read("refunds") if r["run_id"] == rid]) == 1
+    assert second.json()["refund"].get("duplicate")
+
+
+def test_cancel_order_stops_when_publication_wins_race(client, auth):
+    """주문 상태를 읽은 뒤 발행이 먼저 원장에 들어간 경합에서는 취소·환불을 기록하지 않는다."""
+    from app.mcp.servers import _append, _read
+    h = auth("gogyeol")
+    rid = client.post("/orders", json={"shop_id": "SH-1005", "consents": [], "agree": True}, headers=h).json()["run_id"]
+    _append("published", {"report_id": "RPT-RACE-" + rid[-4:], "run_id": rid, "customer_id": "C203", "shop_id": "SH-1005",
+                          "report_hash": "race", "title": "경합 시연", "published_at": "2027-06-22T12:00:00"})
+    r = client.post(f"/orders/{rid}/cancel", headers=h)
+    assert r.status_code == 409
+    assert not [x for x in _read("cancels") if x["run_id"] == rid]
+    assert not [x for x in _read("refunds") if x["run_id"] == rid]
+
+
 def test_reject_triggers_full_refund(client, auth):
     r = client.post("/orders", json={"shop_id": "SH-1002", "consents": [], "agree": True}, headers=auth("sohee"))
     rid = r.json()["run_id"]

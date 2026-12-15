@@ -169,7 +169,7 @@ def eval_chat() -> dict:
     rows, scores = [], []
     for c in load("golden_chat.jsonl"):
         HISTORY.clear()
-        CACHE.items.clear()
+        CACHE.clear()
         p = principal(c["user"], "openid report:read chat:ask")
         for q in c.get("prev", []):
             ask(q, p, [])
@@ -215,7 +215,7 @@ def simulation() -> dict:
         for intent, (tpl, expect) in INTENTS.items():
             for cname, f in CONSTRAINTS.items():
                 HISTORY.clear()
-                CACHE.items.clear()
+                CACHE.clear()
                 q = f(tpl.format(b=f"{budget:,}"))
                 a = ask(q, principal(user, "openid report:read chat:ask"), [])
                 got = a["route"] if a["route"] in ("policy", "handoff", "graph", "listing") else a["kind"]

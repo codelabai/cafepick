@@ -5,7 +5,7 @@
 ![MCP](https://img.shields.io/badge/MCP-2.3.0%20·%207%20servers-c0824a?style=flat-square)
 ![A2A](https://img.shields.io/badge/A2A-2%20partners%20·%20signed-2e7d4f?style=flat-square)
 ![Release Gate](https://img.shields.io/badge/Release%20Gate-8%2F8-2b2118?style=flat-square)
-![Tests](https://img.shields.io/badge/pytest-62%20passed-1f9d6b?style=flat-square)
+![Tests](https://img.shields.io/badge/pytest-77%20passed-1f9d6b?style=flat-square)
 
 > 가상 창업 플랫폼 **카픽(CAFEPICK)** 의 고객용 서비스입니다. 카페 창업을 준비하는 고객이 점포 하나를 골라 **심화 리포트(49,000원)** 를 주문하면
 > 여러 AI 에이전트가 점포 실사 보고서(스캔 OCR)·상권 통계·관계 그래프(브랜드·가맹본부 폐점률)·손익 시뮬레이션·제휴사 대출/가맹 견적(A2A)을 병렬로 모으고,
@@ -54,8 +54,8 @@
 | Ragas (문의 챗) | faithfulness 0.986 · answer relevancy 1.0 · context precision 0.929 · context recall 0.952 |
 | 시뮬레이션 (Day084) | 168건 통과율 1.0 · 거부해야 할 질문 거부율 1.0 |
 | 보안 | OWASP LLM Top 10 시나리오 10/10 · 인가 실패 시험 13/13 · 유출 0건 |
-| **Release Gate 8종** | **전부 통과** — 비용 $0.0028/건 · 생성 p95 0.93~1.08초 · 회귀 0.0 · 산출물 8/8 |
-| 테스트 | pytest **62개** 통과 (약 20초) |
+| **Release Gate 8종** | **전부 통과** — 비용 $0.0028/건 · 생성 p95 0.93~1.13초 · 회귀 0.0 · 산출물 8/8 |
+| 테스트 | pytest **77개** 통과 (파일 모드·Postgres 모드 각각, pgserver 실DB 포함) |
 
 ---
 
@@ -106,7 +106,7 @@
 | **이오리** | 데이터 엔지니어 | Knowledge Lake | 창업용 26문서 7형식 파이프라인(XLSX·스캔 OCR·HTML·MD·JSONL·HWPX·CSV)·OCR 신뢰도 폴백·마스킹, 기준일 상대 날짜 데이터 생성기 | `app/lake/` `data/make_data.py` |
 | **박미금** | 검색·보안 엔지니어 | Gateway·관계 그래프 | MCP Gateway(신원 주입·권역 관계·승인 토큰 해시·출력 정화·Attestation·Poisoning), 상권-브랜드-가맹본부 그래프·Text2Cypher | `app/gateway/` `app/graph/` |
 | **홍기흥** | 백엔드 엔지니어 | MCP·A2A·인증 | MCP 서버 7종 22 Tools, A2A 제휴사 2곳(서명 카드·최소 전송·회사별 서킷), OAuth 2.1+OBO·동의 클레임, 주문~발행 환불 saga, API | `app/mcp/` `app/a2a/` `app/security/` `app/main.py` |
-| **최강남** | 프론트엔드 · QA | 화면·평가·운영 | 고객 커머스·분석 라인 콘솔·운영 콘솔, 실행 추적+OTel·FinOps, 평가 하네스·Release Gate, pytest 62개 | `ui/` `app/ops/` `eval/` `tests/` |
+| **최강남** | 프론트엔드 · QA | 화면·평가·운영 | 고객 커머스·분석 라인 콘솔·운영 콘솔, 실행 추적+OTel·FinOps, 평가 하네스·Release Gate, pytest 77개 | `ui/` `app/ops/` `eval/` `tests/` |
 
 ---
 
@@ -121,11 +121,14 @@
 | 인증 | OAuth 2.1 인가 코드 + PKCE(S256) + OIDC · RS256 JWT · RFC 8693 토큰 교환(OBO) · step-up | `app/security/` |
 | 검색 | BM25 + 해시 임베딩 하이브리드 RRF · 등급 사전 필터 · 관계 그래프(Text2Cypher 템플릿) | `app/lake/` `app/graph/` |
 | 서버 | FastAPI 0.166.0 + uvicorn 0.56.0 · SSE 진행 · RFC 7807 오류 | `app/main.py` |
+| 원장 저장소 | 기본 SQLite+JSONL · 선택적 PostgreSQL 16/Neon(psycopg 3) — 실행/리포트 관계형 테이블 + append-only commerce_events | `app/db.py` `app/agents/store.py` `app/mcp/ledger_store.py` |
+| 세션·캐시 저장소 | 기본 메모리 · 선택적 Redis/Upstash — 고객별 멀티턴 대화 10턴(TTL 30분)·시맨틱 답변 캐시(TTL 10분) | `app/chat/state.py` |
+| 그래프 저장소 | 기본 인메모리 · 선택적 Neo4j/AuraDB — namespace+내용 해시 스냅샷을 MERGE 동기화하고 읽기 전용 Cypher 실행 | `app/graph/neo4j_backend.py` `app/graph/cypher.py` |
 | 화면 | Streamlit 1.68.0 — 커머스형 랜딩·고객 앱·직원 콘솔(반응형 3단 중단점) | `ui/` |
 | 평가 | 골든셋 25 · Ragas 4지표 · 시뮬레이션 168 · Fleiss κ · judge 편향 보정 · OWASP · Release Gate | `eval/` |
 | 관측 | 실행 트리(노드·Tool·LLM·A2A 스팬)·OTel GenAI 의미 규칙·비용 원장 | `app/ops/` |
 
-모두 API 키 없이 모의 모드로 실행됩니다. `GEMINI_API_KEY`/`OPENAI_API_KEY`가 있으면 실제 모델로 문장을 다듬습니다(사실·숫자는 언제나 Tool 결과, 다듬기 뒤 숫자·근거가 바뀌면 원문으로 되돌림).
+모두 API 키 없이 모의 모드로 실행됩니다. `OPENAI_API_KEY`(우선)/`GEMINI_API_KEY`가 있으면 실제 모델로 문장을 다듬습니다(사실·숫자는 언제나 Tool 결과, 다듬기 뒤 숫자·근거가 바뀌면 원문으로 되돌림).
 
 ---
 
@@ -141,6 +144,8 @@ flowchart LR
   API -- A2A --> FR[모카빈 :8073]
   API --> LG[LangGraph 분석 워크플로우]
 ```
+
+저장소는 세 종류가 서로 다른 기본값을 가집니다. 주문 실행·발행 리포트·결제/환불 원장은 기본적으로 날짜별 SQLite+JSONL에 저장하고(무설치 교육용), `CF_DATABASE_URL`을 주면 PostgreSQL(Neon 가능)로 전환됩니다. 결제·발행·환불·취소는 JSONB payload를 보존하는 append-only `commerce_events`에 쌓이고, 주문당 결제/발행/취소 1건·결제당 환불 1건은 부분 유니크 인덱스가 강제합니다. 고객 챗의 멀티턴 대화와 시맨틱 캐시는 기본 메모리이고 `REDIS_URL`(Upstash 가능)을 주면 Redis TTL 키로 옮깁니다. 지식 그래프는 기본 인메모리 실행기이고 `CF_NEO4J_URI`를 주면 Neo4j(AuraDB 가능)에 스냅샷을 동기화해 Cypher를 실행합니다. LangGraph 체크포인트와 FinOps 비용 원장은 아직 파일입니다.
 
 ```
 plan ──> ┌ surveyor (실사 보고서 OCR 페이지·시설·동선) ┐
@@ -221,6 +226,9 @@ carpick 에서 가져온 publish 노드가 승인 토큰을 `pop` 으로 소비�
 | A2A 는 별도 서버 2개 | 회사 경계·장애 격리가 진짜 | 인프라 복잡도 증가 |
 | 모의 LLM (추출형) | 키 없이 결정적 테스트 | 문장 품질 상한 낮음 · Ragas 점수 부풀려짐 |
 | SqliteSaver 체크포인트 | 파일 하나로 내구성 | 다중 인스턴스는 Postgres 체크포인터 필요 |
+| 주문·리포트 원장은 선택적 Postgres | 무설치 기본 경로 유지 + 운영에서는 DB 유니크 제약으로 멱등성 강제 | DB URL이 있으면 파일 폴백 없이 실패 · 체크포인트/비용 원장은 여전히 파일 |
+| 챗 세션·캐시는 선택적 Redis | 여러 API 인스턴스가 같은 대화 맥락·캐시를 공유, TTL로 개인정보 보관 기간 제한 | 연결 실패 시 인스턴스별 메모리로 나뉘어 캐시 효율이 떨어짐 |
+| 지식 그래프는 선택적 Neo4j | 관계 질의를 실제 그래프 DB에서 실행하면서도 키 없는 수업용 기본 경로 유지 | 인메모리 스냅샷도 함께 들고 있어 메모리 사용은 줄지 않음 · 스냅샷이 누적됨 |
 | 상권 통계 유효기간 90일(제8조) | 낡은 자료로 결론 내리는 것 차단 | 재조사 전까지 비추천이 나올 수 있음 |
 
 ---
@@ -228,20 +236,24 @@ carpick 에서 가져온 publish 노드가 승인 토큰을 `pop` 으로 소비�
 ## 9. 테스트 방법과 결과
 
 ```
-python -m pytest -q          # 62개 (약 20초) — 에이전트·API·Lake·챗·Gateway·A2A·OAuth·평가
+python -m pytest -q          # 기본 75개 + Postgres 실DB 2개 조건부 — pgserver 설치 시 77개, 파일/Postgres 모드 각각 통과
 python -m eval.run_eval      # 골든 분석 8 + 골든 챗 17 + Ragas + 시뮬레이션 168 + 보안 + Release Gate (약 6초)
 ```
+
+Postgres 실DB 2개는 `pip install pgserver==0.1.4`를 한 개발 환경에서 임시 Postgres를 띄워 검증했습니다. 같은 임시 Postgres를 `CF_DATABASE_URL`로 지정해 전체 77개도 통과했습니다. 기본 설치에서는 75개 통과 + 2개 skip입니다.
 
 | 파일 | 수 | 검증 |
 |---|---|---|
 | test_agents.py | 11 | 규칙 엔진-문서 일치 · 시나리오 · 재작성 · interrupt 2곳 · 체크포인트 재개 · 반려/발행 실패 환불 saga · 타 권역 차단 |
-| test_api.py | 10 | 인증 · 403+WWW-Authenticate · 404(타 권역) · 실사 없는 점포 주문 차단 · 서명~감사~발행 · 제3자 제공 내역 |
+| test_api.py | 12 | 인증 · 403+WWW-Authenticate · 404(타 권역) · 실사 없는 점포 주문 차단 · 서명~감사~발행 · 제3자 제공 내역 · 주문 취소/환불 멱등 · 발행 경합 취소 차단 |
 | test_lake.py | 10 | 파서 7형식 · OCR 폴백 · 마스킹 · 그래프 관계 속성 · Text2Cypher · 생성기-커밋 데이터 바이트 일치 |
 | test_chat.py | 10 | 점포 찾기 · 브랜드 그래프 · 규정 · 거절 4종 · 상담 연결 · 멀티턴 · 캐시 |
 | test_gateway.py | 9 | scope · 권역 관계 · 신원 주입 · 승인 토큰 해시·만료 · 정화 · 한도 · attestation · poisoning |
 | test_a2a.py | 6 | 서명 검증 · 변조 거절 · 키 바꿔치기 · 최소 전송 · 계약 외 필드 · 서킷·재시도 |
 | test_oauth.py | 5 | PKCE · 토큰 교환(OBO) · scope 상한 · step-up · 동의 클레임 |
 | test_eval.py | 1 | 평가 하네스 골든 실행 + Release Gate 8종 pass |
+| test_postgres_migration.py | 3+2 | 이벤트 키 · DSN 비밀번호 비노출 · SQLite/JSONL 원천 읽기 · 실DB가 있으면 Postgres 왕복과 반복 이관 멱등 |
+| test_external_backends.py | 8 | Redis 대화/시맨틱 캐시 메모리·Redis 계약, Neo4j snapshot 동기화·Cypher 변환·근거/경로 복원·실패 시 메모리 폴백, /health 3종 저장소 모드 |
 
 ### 평가 결과 (실측)
 | 골든 분석 | 시나리오 | 결과 |
@@ -256,7 +268,7 @@ python -m eval.run_eval      # 골든 분석 8 + 골든 챗 17 + Ragas + 시뮬�
 | V08 SH-1001 | 예산 초과 — 점포는 조건부, 적합도 '주의', 대출 polling 완료 | 조건부 87 · 통과 |
 
 분석 에이전트 4종 채점 Step/Plan/E2E/Rubric 모두 1.0 · 골든 챗 17/17 · 시뮬레이션 168/168 · 평가자 3명 9문항 Fleiss κ 0.648 · judge 위치 편향 보정 0.333 → 1.0 · 평가 질문-프롬프트 예시 중복 0건.
-같은 커밋에서 평가를 다시 돌리면 지연(p50·p95)만 0.1초 안팎으로 달라지고 나머지 수치는 같습니다.
+같은 커밋에서 평가를 다시 돌리면 지연(p50·p95)만 0.2초 안팎으로 달라지고 나머지 수치는 같습니다.
 
 ---
 
@@ -268,7 +280,7 @@ python -m eval.run_eval      # 골든 분석 8 + 골든 챗 17 + Ragas + 시뮬�
 - **개인정보 최소 수집**: 제휴사 전송은 동의 항목만(이름·연락처 없음), 마이페이지에 보낸 항목 이름만 기록. 상담 기록 색인은 전화·이메일·계좌·주민등록번호 마스킹
 - **권역 분리**: 컨설턴트는 자기 권역 점포만 보고 서명합니다. 다른 권역 실행은 404(존재 자체를 숨김)
 - **OWASP LLM Top 10**: 중개사 설명 인젝션 정화 · 출력 스크립트 제거 · 서버 지문(Attestation) · 마켓플레이스 Tool 독성 스캔 · 한도·예산 라우팅 · 에이전트 발행/결제 권한 없음 — 10/10
-- 세부 위협 16종과 대응: `docs/governance/THREAT_MODEL.md`
+- 세부 위협 17종과 대응: `docs/governance/THREAT_MODEL.md`
 
 ---
 
@@ -277,7 +289,7 @@ python -m eval.run_eval      # 골든 분석 8 + 골든 챗 17 + Ragas + 시뮬�
 | 항목 | 값 (모의 모드 실측) |
 |---|---|
 | 분석 1건 비용 | $0.0028 (예산 $0.02 의 약 1/7) |
-| 분석 생성 시간 | p50 0.44~0.48초 · p95 0.93~1.08초 (병렬 진단, 평가 2회 실행 범위) |
+| 분석 생성 시간 | p50 0.44~0.48초 · p95 0.93~1.13초 (병렬 진단, 평가 실행 범위) |
 | 재작성 비율 | 골든 8건 중 2건 1회 (V02·V03, 의도된 대조 시나리오) |
 | 평가 전체 | 약 6초 · OTel 스팬 392개(GenAI 34) |
 | 절감 추정 | Batch API 가정 시 $0.0181 · 프롬프트 캐싱 가정 시 $0.0101 (평가 1회 총 $0.0363 기준) — `docs/governance/COST_REPORT.md` |
@@ -317,6 +329,8 @@ streamlit run ui/app.py --server.port 8571           # http://localhost:8571
 Windows 는 `run.bat` 하나로 됩니다. 기동하면 분석 작업자가 밤사이 주문 3건(SH-1001·1002·1003)을 처리해 서명 대기 상태로 시작합니다.
 같은 날 처음부터 다시 시연하려면 서버를 끄고 `data/state/<날짜>` 폴더를 지우세요. 시연 절차는 `docs/07_시연_가이드.md`를 그대로 따라 하면 됩니다.
 
+선택적 Postgres 원장은 `docker compose up -d postgres` 후 `.env.example`를 `.env`로 복사하고 `CF_DATABASE_URL`을 채워 켭니다(Neon connection string도 그대로 사용). 기존 파일 원장은 `python -m app.migrate_postgres --all-state-dirs`로 이관합니다. Upstash Redis는 `REDIS_URL`, Neo4j AuraDB는 `CF_NEO4J_URI`와 비밀번호를 `.env`에 넣으면 되고, 비우면 각각 메모리/인메모리 모드로 자동 전환됩니다. 전체 스택용 `Dockerfile`/`docker-compose.yml`도 있지만 제작 PC에 Docker가 없어 compose 실기동은 아직 미검증입니다.
+
 ---
 
 ## 14. 폴더 구조
@@ -327,18 +341,19 @@ cafepick/
 │  ├─ agents/        report.py(분석 워크플로우·critic) runner.py(HITL·큐·작업자) store.py llm.py   — 김모란
 │  ├─ lake/          lake.py(3층) parsers.py(7형식) ocr.py masking.py bm25.py embedding.py           — 이오리
 │  ├─ gateway/       gateway.py security.py approve.py approved_servers.json                        — 박미금
-│  ├─ graph/         schema.py extract.py store.py cypher.py                                        — 박미금
-│  ├─ mcp/           servers.py(7종 22 Tools · 규칙 엔진 score_report)                                — 홍기흥
+│  ├─ graph/         schema.py extract.py store.py cypher.py neo4j_backend.py                       — 박미금
+│  ├─ mcp/           servers.py(7종 22 Tools · 규칙 엔진 score_report) ledger_store.py(SQLite/Postgres commerce) — 홍기흥
 │  ├─ a2a/           client.py(서명 검증·최소 전송·서킷) partners.py(다온은행·모카빈) card.py           — 홍기흥
 │  ├─ security/      aserver.py(OAuth+OIDC+토큰 교환) tokens.py oidc.py pkce.py ratelimit.py          — 홍기흥
 │  ├─ ops/           tracing.py(실행 트리+OTel) ledger.py(FinOps)                                    — 최강남
-│  └─ chat/service.py  main.py  domain.py  config.py  buildsig.py
+│  └─ chat/service.py·state.py(Redis/메모리)  main.py  backends.py  domain.py  config.py  buildsig.py  db.py(Postgres 스키마)  migrate_postgres.py(이관)
 ├─ ui/               app.py(랜딩·로그인·라우터) cf_pages.py(고객) cf_staff.py(직원) cf_ops.py(운영) theme.css assets/ — 최강남
 ├─ eval/             run_eval.py harness.py ragas_lite.py golden_verdict.jsonl(8) golden_chat.jsonl(17) report.md — 최강남·김모란
-├─ tests/            62개
+├─ tests/            77개 수집(기본 75 + 실DB 2 조건부)
 ├─ data/             make_data.py(기준일 상대 생성기) raw/(2027-06-22 고정) manifest.json                — 이오리
 ├─ docs/             00~07 문서 · governance/(ADR·위협 모델·런북·모델 카드 + 자동 생성 4종) · images/(화면 22장)
 ├─ streamlit_app.py  Streamlit Cloud 진입점
+├─ Dockerfile · docker-compose.yml · .env.example  선택적 Postgres/Redis/Neo4j 설정·컨테이너 배포(compose 실기동 미검증)
 └─ index.html        포트폴리오 페이지(GitHub Pages)
 ```
 
@@ -351,6 +366,8 @@ cafepick/
 - **예상 판매량**: 유동인구 × 컨셉 포착률 × 가시성은 공개 계산식의 추정치로, 실제 매출과 다를 수 있습니다
 - **현장 정보**: 소음·냄새·임대인 성향은 데이터에 없습니다 — 컨설턴트 의견과 '임대인·중개사에게 물어볼 질문'으로 보완합니다
 - **MCP 전송**: 프로세스 내 호출을 HTTP 로 분리하고 서버별 클라이언트 인증을 붙여야 합니다
+- **Postgres 운영 검증**: 실제 Postgres 왕복과 파일 원장 이관은 pgserver로 확인했지만, Neon의 TLS branching·Docker compose 실기동과 다중 인스턴스 운영은 아직 미검증입니다. LangGraph 체크포인트·FinOps 원장은 파일입니다
+- **Redis·Neo4j 실제 서비스 검증**: Upstash/AuraDB 계정이 없어 실제 매니지드 서비스 연결은 미검증입니다. redis-py/neo4j 드라이버 계약과 폴백은 가짜 클라이언트 테스트로 확인했고, 주소가 없는 기본 모드는 전체 pytest·평가로 확인했습니다
 - **운영 콘솔 일부 탭 표시 오류**: 대시보드 건당 비용·A2A 제공 항목·비용 건당 평균·Release Gate 관문 값·Lake 원천/정제 수가 API 응답 키와 화면 키가 달라 비어 보입니다(2026-12-14 캡처 중 확인, 평가·API 값 자체는 정상). 수정 예정
 
 ---
@@ -372,8 +389,8 @@ cafepick/
 | `docs/00_커리큘럼_Day_매핑.md` | 커리큘럼 Day002~Day091 어디에 쓰였는지 |
 | `docs/01~06` | 기획·분석·설계·구현·테스트·배포 |
 | `docs/07_시연_가이드.md` | 계정별 시연 절차와 확인 포인트(실측값) |
-| `docs/governance/ADR.md` | 아키텍처 결정 9건(분석 규칙·승인 토큰·saga·최소 전송 등) |
-| `docs/governance/THREAT_MODEL.md` | 위협 16종과 대응·검증 |
+| `docs/governance/ADR.md` | 아키텍처 결정 12건(분석 규칙·승인 토큰·saga·최소 전송·선택적 Postgres/Redis/Neo4j 저장소 등) |
+| `docs/governance/THREAT_MODEL.md` | 위협 17종과 대응·검증 |
 | `docs/governance/MODEL_CARD.md` · `RUNBOOK.md` | 모델·데이터·한계 · 장애 대응 |
 | `docs/governance/EVAL_REPORT.md` 등 4종 | 평가·보안·비용·Release Checklist(자동 생성) |
 | `eval/report.md` | 측정 원본 |

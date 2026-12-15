@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+.pytest_cache
+.env
+docs/images
+data/state
+data/live
+_tmp
+_devtools
+_shot_staff.png
+cloud_cafepick_fail.png
+cloud_cafepick_ok.png

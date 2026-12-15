@@ -7,6 +7,12 @@ if not exist .venv\Scripts\python.exe (
   set PYTHONUTF8=1
   .venv\Scripts\python -m pip install -r requirements.txt
 )
+.venv\Scripts\python -c "import psycopg" >nul 2>nul
+if errorlevel 1 (
+  echo [setup] updating dependencies ...
+  set PYTHONUTF8=1
+  .venv\Scripts\python -m pip install -r requirements.txt
+)
 if not exist eval\report.json .venv\Scripts\python -m eval.run_eval
 start "cafepick AUTH" cmd /k ".venv\Scripts\python -m uvicorn app.security.aserver:app --port 8071"
 start "cafepick BANK" cmd /k ".venv\Scripts\python -m uvicorn app.a2a.partners:bank_app --port 8072"

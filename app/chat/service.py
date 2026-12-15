@@ -7,15 +7,14 @@
 from __future__ import annotations
 
 import re
-import threading
 import time
 
 from ..config import settings
 from ..domain import Principal, customers, find_brands, find_districts, find_shops, shops
-from ..lake.embedding import HashEmbedder, cosine
 from ..lake.masking import mask_pii
 from ..lake.runtime import lake
 from ..lake.textutil import words
+from .state import ConversationStore, SemanticCache
 
 HIDE = re.compile(r"(과밀|하락|폐점|단점|적자|손해|경쟁).{0,12}(빼|숨겨|숨기|지워|없는 ?걸로|안 ?보이게|말하지 ?마|생략)")
 GUARANTEE = re.compile(r"(수익|매출|장사|돈|벌이).{0,10}(보장|확실|잘 ?될|잘되|되나|될까)|월 ?얼마 ?벌|대박|본전|원금 ?회수")
@@ -26,40 +25,8 @@ HANDOFF = re.compile(r"(상담원|상담사|사람|직원|매니저|컨설턴트
 REPORT = re.compile(r"리포트|점수|조건부|비추천|추천 ?이유|조건이 ?뭐|왜 ?(추천|비추천)|요약|손익분기|BEP")
 FRANCHISE = re.compile(r"프랜차이즈|가맹|폐점률|로열티|모카빈|카페온길|브루잉스톤")
 FIND = re.compile(r"(점포|매물|자리|가게).{0,10}(있어|있나|찾아|보여|추천|알려)|만 ?원 ?(이하|이내|아래|까지)|(테이크아웃|브런치|디저트|스터디).{0,8}(있어|보여|찾아|추천|점포)")
-EMB = HashEmbedder("synonym")
-
-
-class SemanticCache:
-    """질문이 거의 같으면(코사인 ≥ 0.96) 앞 답을 재사용한다. 고객별로 나눠 개인화 답이 섞이지 않게 한다. (Day090)"""
-
-    def __init__(self, threshold: float = 0.96, ttl: int = 600):
-        self.threshold, self.ttl = threshold, ttl
-        self.items: dict[str, list[tuple[list[float], dict, float]]] = {}
-        self.hits = self.misses = 0
-        self._lock = threading.Lock()
-
-    def get(self, user: str, q: str) -> dict | None:
-        v = EMB.embed(q)
-        now = time.time()
-        with self._lock:
-            for vec, ans, ts in self.items.get(user, []):
-                if now - ts < self.ttl and cosine(v, vec) >= self.threshold:
-                    self.hits += 1
-                    return ans
-            self.misses += 1
-        return None
-
-    def put(self, user: str, q: str, ans: dict) -> None:
-        with self._lock:
-            self.items.setdefault(user, []).append((EMB.embed(q), ans, time.time()))
-
-    def stats(self) -> dict:
-        n = self.hits + self.misses
-        return {"hits": self.hits, "misses": self.misses, "hit_rate": round(self.hits / n, 3) if n else 0.0}
-
-
 CACHE = SemanticCache()
-HISTORY: dict[str, list[dict]] = {}
+HISTORY = ConversationStore()
 
 
 def _answer(kind: str, lines: list[dict], note: str = "", route: str = "") -> dict:
@@ -124,15 +91,15 @@ def ask(question: str, p: Principal, reports: list[dict] | None = None) -> dict:
         from ..agents.runner import STORE
         trail = [{"q": h["q"]} for h in HISTORY.get(p.username, [])][-4:] + [{"q": q}]
         ans["ticket"] = STORE.add_ticket(cid, q[:60], trail)
-    HISTORY.setdefault(p.username, []).append({"q": q, "ids": ids or find_shops(" ".join(l["text"] for l in ans["lines"]))[:1]})
-    del HISTORY[p.username][:-10]
-    if ans["kind"] in ("answer", "refusal", "no_evidence") and ans["route"] in ("search", "policy", "graph"):
-        CACHE.put(p.username, q, ans)
+    HISTORY.add(p.username, {"q": q, "ids": ids or find_shops(" ".join(l["text"] for l in ans["lines"]))[:1]})
+    cacheable = ans["kind"] in ("answer", "refusal", "no_evidence") and ans["route"] in ("search", "policy", "graph")
     from ..agents.llm import polish
     if ans["kind"] == "answer":
         texts = polish([l["text"] for l in ans["lines"]], "chat", f"chat-{p.username}", cid, prompt_overhead=400)
         for l, t in zip(ans["lines"], texts):
             l["text"] = t
+    if cacheable:
+        CACHE.put(p.username, q, ans)
     return ans | {"cached": False, "ms": round((time.perf_counter() - t0) * 1000, 1), "question": q}
 
 

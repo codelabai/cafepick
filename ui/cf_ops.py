@@ -29,10 +29,15 @@ def ops_page() -> None:
                  + "<br>".join(f"{j.get('customer_id', '')} → {j.get('shop_id', '')}: {j.get('status', j.get('error', ''))}" for j in (ov.get("jobs") or []))
                  + "</p></div>")
         with c2:
-            html(f'<div class="cf-card" style="margin-top:10px"><b>커머스</b><p style="font-size:.85rem">'
+            persistence = ov.get("persistence") or {}
+            ledger_backend = "Postgres " + str(persistence.get("database", "")) if persistence.get("postgres") else "로컬 SQLite+JSONL"
+            redis_backend = "Redis" if (persistence.get("redis") or {}).get("backend") == "redis" else "메모리"
+            graph_backend = "Neo4j" if (persistence.get("neo4j") or {}).get("backend") == "neo4j" else "인메모리"
+            backend = f"원장 {ledger_backend} · 캐시/세션 {redis_backend} · 그래프 {graph_backend}"
+            html(f'<div class="cf-card" style="margin-top:10px"><b>커머스 · 원장 저장소</b><p style="font-size:.85rem">'
                  f'결제 {(ov.get("commerce") or {}).get("payments", 0)}건 · 발행 {(ov.get("commerce") or {}).get("published", 0)}건 · '
                  f'환불 {(ov.get("commerce") or {}).get("refunds", 0)}건<br>GMV {(ov.get("commerce") or {}).get("gmv", 0):,}원 · '
-                 f'환불액 {(ov.get("commerce") or {}).get("refunded_won", 0):,}원</p></div>')
+                 f'환불액 {(ov.get("commerce") or {}).get("refunded_won", 0):,}원<br>저장소: {esc(backend)}</p></div>')
             a2a = ov.get("a2a") or {}
             state_ko = {"closed": "정상", "open": "차단", "half_open": "시험"}
             html(f'<div class="cf-card" style="margin-top:8px"><b>A2A 서킷</b><p style="font-size:.85rem">'

@@ -77,6 +77,10 @@ async def lifespan(app: FastAPI):
     t = time.perf_counter()
     from .gateway.gateway import gateway
     from .lake.runtime import lake
+    if settings.database_url:
+        from .db import connect_postgres
+        conn = await asyncio.to_thread(connect_postgres)
+        conn.close()
     await asyncio.to_thread(lake)
     await asyncio.to_thread(gateway)
     state.ready, state.boot_ms = True, round((time.perf_counter() - t) * 1000)
@@ -157,8 +161,10 @@ def health():
         build = code_hash()
     except Exception:
         build = ""
+    from .backends import health_persistence
     return {"status": "ok" if state.ready else "starting", "build": build, "model": LLM.name, "today": settings.today.isoformat(),
-            "boot_ms": state.boot_ms, "worker": "on" if settings.worker_on else "off"}
+            "boot_ms": state.boot_ms, "worker": "on" if settings.worker_on else "off",
+            "persistence": health_persistence()}
 
 
 @app.get(PRM_PATH)
@@ -372,7 +378,7 @@ def cancel_order(run_id: str, c: Caller = Depends(require("report:order"))):
     """발행 전 주문 취소 — 결제 취소(또는 환불)하고 분석을 멈춘다. 발행 후에는 취소할 수 없다(약관 제2조)."""
     from .agents.runner import STORE
     from .gateway.gateway import GatewayError, gateway
-    from .mcp.servers import _read
+    from .mcp.servers import _first
     from .security.tokens import exchange
     cid = _customer(c)
     row = STORE.get(run_id)
@@ -380,15 +386,20 @@ def cancel_order(run_id: str, c: Caller = Depends(require("report:order"))):
         raise HTTPException(404, "내 주문이 아닙니다")
     if row["status"] == "published":
         raise HTTPException(409, "이미 발행된 리포트는 취소·환불되지 않습니다(약관 제2조)")
-    pay = next((p for p in _read("payments") if p["run_id"] == run_id), None)
+    pay = _first("payments", "run_id", run_id)
     if not pay:
         raise HTTPException(404, "결제 내역이 없습니다")
     tok = exchange(c.token, "commerce:order commerce:refund",
                    approval={"run_id": run_id, "shop_id": row["shop_id"], "amount": pay["amount"]})
     try:
-        gateway().call(tok, "commerce.cancel_order", {"run_id": run_id}, run_id=run_id)
+        cancel = gateway().call(tok, "commerce.cancel_order", {"run_id": run_id, "reason": "고객 주문 취소(발행 전)"}, run_id=run_id)
+        if cancel.get("error"):
+            raise HTTPException(409, cancel.get("message") or "이미 발행된 리포트는 취소할 수 없습니다(약관 제2조)")
         ref = gateway().call(tok, "commerce.refund_payment", {"payment_id": pay["payment_id"], "reason": "고객 주문 취소(발행 전)",
                                                               "run_id": run_id}, run_id=run_id)
+        if ref.get("error"):
+            status = 409 if ref["error"] == "already_published" else 502
+            raise HTTPException(status, ref.get("message") or f"환불 실패: {ref['error']}")
     except GatewayError as e:
         raise HTTPException(403, e.desc) from e
     STORE.update(run_id, status="refunded")
@@ -543,6 +554,7 @@ def ops_overview(c: Caller = Depends(require("ops:read"))):
     from .mcp.servers import commerce_state
     from .ops import tracing
     from .ops.ledger import LEDGER
+    from .backends import persistence_status
     rows = STORE.list()
     by_status: dict = {}
     for r in rows:
@@ -554,7 +566,7 @@ def ops_overview(c: Caller = Depends(require("ops:read"))):
     g = gateway()
     lat = sorted(r["ms"] for r in rows if r["ms"])
     cs = commerce_state()
-    return {"today": settings.today.isoformat(), "runs": len(rows), "by_status": by_status, "by_verdict": by_verdict,
+    return {"today": settings.today.isoformat(), "persistence": persistence_status(), "runs": len(rows), "by_status": by_status, "by_verdict": by_verdict,
             "p50_ms": lat[len(lat) // 2] if lat else 0, "p95_ms": lat[max(int(len(lat) * 0.95) - 1, 0)] if lat else 0,
             "cost": LEDGER.summary(), "cache": CACHE.stats(), "otel": tracing.otel_summary(),
             "gateway": {"calls": len(g.audit), "denied": sum(1 for a in g.audit if a["decision"] == "deny"), "security_events": len(g.security_events)},

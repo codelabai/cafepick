@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from ..domain import find_brands, find_districts, find_shops
+from ..domain import CLASS_RANK, find_brands, find_districts, find_shops
 from .schema import LABELS, REL_TYPES
 from .store import KnowledgeGraph
 
@@ -146,6 +146,95 @@ def _prop(graph: KnowledgeGraph, nid: str, name: str):
     return n["key"] if name == "key" else n["props"].get(name)
 
 
+def _bind_relationship_vars(pattern: str) -> str:
+    """Neo4j에서 근거·권한을 검사할 수 있게 이름 없는 관계에 cf_rN 변수를 붙인다."""
+    out, pos, n = [], 0, 0
+    for m in REL_RE.finditer(pattern):
+        out.append(pattern[pos:m.start()])
+        var = m.group(2)
+        if not var:
+            n += 1
+            var = f"cf_r{n}"
+        out.append(f"{m.group(1)}[{var}:{m.group(3)}]{m.group(4)}")
+        pos = m.end()
+    out.append(pattern[pos:])
+    return "".join(out)
+
+
+def neo4j_rewrite(graph: KnowledgeGraph, cypher: str, params: dict, role: str | None) -> tuple[str, dict, dict]:
+    """검증된 읽기 전용 질의를 Neo4j 실행형으로 바꾼다.
+
+    원래 질의 결과 컬럼은 그대로 두고, namespace/dataset 필터와 관계별 evidence_class 권한 필터,
+    근거·경로를 복원하기 위한 숨은 반환값(__rel_*, __node_*)만 추가한다.
+    """
+    m = QUERY_RE.match(cypher)
+    if not m:
+        raise ValueError("지원하지 않는 Cypher 형태입니다 (MATCH … RETURN … LIMIT n)")
+    pattern = _bind_relationship_vars(m.group("pattern"))
+    steps = _parse_pattern(pattern, params)
+    node_vars = list(dict.fromkeys(st.var for st in steps))
+    rel_vars = list(dict.fromkeys(st.rel_var for st in steps if st.rel_var))
+    filters = [f"{v}.{name} = $__{param}" for v in node_vars for name, param in (("namespace", "ns"), ("dataset", "ds"))]
+    qparams = dict(params) | {"__ns": graph.namespace, "__ds": graph.dataset}
+    if role is not None:
+        allowed = [c for c in CLASS_RANK if CLASS_RANK[c] <= CLASS_RANK[role]]
+        qparams["__classes"] = allowed
+        filters += [f"{rv}.evidence_class IN $__classes" for rv in rel_vars]
+    where = " AND ".join(([f"({m.group('where')})"] if m.group("where") else []) + filters)
+    hidden = [f"{rv} AS __rel_{rv}" for rv in rel_vars] + [f"{v} AS __node_{v}" for v in node_vars]
+    q = f"MATCH {pattern} WHERE {where} RETURN {m.group('ret').strip()}, {', '.join(hidden)}"
+    if m.group("order"):
+        q += f" ORDER BY {m.group('order')}" + (f" {m.group('dir')}" if m.group("dir") else "")
+    q += f" LIMIT {m.group('limit')}"
+    return q, qparams, {"node_vars": node_vars, "rel_vars": rel_vars}
+
+
+def _rec_get(rec, key: str):
+    try:
+        return rec.get(key)
+    except AttributeError:
+        return rec[key]
+
+
+def _neo4j_run(graph: KnowledgeGraph, cypher: str, params: dict, role: str | None,
+               m, res: QueryResult) -> QueryResult:
+    try:
+        q, qparams, meta = neo4j_rewrite(graph, cypher, params, role)
+        records = graph.neo4j.query(q, qparams)
+    except Exception as e:
+        res.error = type(e).__name__
+        return res
+    seen: dict[tuple, int] = {}
+    for rec in records:
+        row = {name: _rec_get(rec, name) for name in res.columns}
+        key = tuple(row.values())
+        evidence = set()
+        for rv in meta["rel_vars"]:
+            rel = _rec_get(rec, f"__rel_{rv}")
+            if rel is not None and rel.get("evidence"):
+                evidence.add(rel.get("evidence"))
+        path = []
+        for var in meta["node_vars"]:
+            node = _rec_get(rec, f"__node_{var}")
+            if node is None or node.get("key") is None:
+                continue
+            label = next(iter(node.labels), "")
+            nid = f"{label}:{node.get('key')}" if label else str(node.get("key"))
+            if nid not in path:
+                path.append(nid)
+        if key not in seen:
+            seen[key] = len(res.rows)
+            res.rows.append(row)
+            res.evidence.append(sorted(evidence))
+            res.paths.append(path)
+        else:
+            j = seen[key]
+            res.evidence[j] = sorted(set(res.evidence[j]) | evidence)
+    limit = int(m.group("limit"))
+    res.rows, res.evidence, res.paths = res.rows[:limit], res.evidence[:limit], res.paths[:limit]
+    return res
+
+
 def run(graph: KnowledgeGraph, cypher: str, params: dict | None = None, role: str | None = None) -> QueryResult:
     params = params or {}
     m = QUERY_RE.match(cypher)
@@ -157,6 +246,14 @@ def run(graph: KnowledgeGraph, cypher: str, params: dict | None = None, role: st
     if not m:
         res.error = "지원하지 않는 Cypher 형태입니다 (MATCH … RETURN … LIMIT n)"
         return res
+    if graph.neo4j is not None:
+        neo = _neo4j_run(graph, cypher, params, role, m, res)
+        if neo.error is None:
+            return neo
+        graph.backend_error = neo.error       # 파생 읽기 모델이므로 서비스는 메모리 스냅샷으로 계속 동작한다
+        graph.neo4j = None
+        graph.backend = "memory"
+        res = QueryResult(cypher, res.columns)
     try:
         steps = _parse_pattern(m.group("pattern"), params)
     except (ValueError, KeyError) as e:

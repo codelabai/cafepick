@@ -21,13 +21,13 @@ import hashlib
 import json
 import threading
 from functools import lru_cache
-from pathlib import Path
 
 from mcp import types
 from mcp.client import Client
 from mcp.server.mcpserver import MCPServer
 
 from ..config import settings
+from .ledger_store import commerce_store
 
 knowledge = MCPServer("knowledge")
 inventory = MCPServer("inventory")
@@ -439,24 +439,20 @@ def upsert_profile(customer_id: str, profile: dict) -> dict:
 FAULTS = {"mode": "none"}      # none / publish_fail — 운영 콘솔의 saga 보상 시연
 
 
-def _jl(name: str) -> Path:
-    return settings.state_dir / f"{name}.jsonl"
-
-
 def _read(name: str) -> list[dict]:
-    p = _jl(name)
-    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return commerce_store().read(name)
+
+
+def _first(name: str, field: str, value: str) -> dict | None:
+    return commerce_store().first(name, field, value)
 
 
 def _append(name: str, rec: dict) -> dict:
-    with _lock, _jl(name).open("a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    return rec
+    return commerce_store().append(name, rec)
 
 
 def _rewrite(name: str, rows: list[dict]) -> None:
-    with _lock:
-        _jl(name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    commerce_store().rewrite(name, rows)
 
 
 def _id(prefix: str, *parts) -> str:
@@ -471,7 +467,7 @@ def now() -> str:
                                                  idempotentHint=True, openWorldHint=True))
 def charge_order(run_id: str, customer_id: str, shop_id: str, amount: int) -> dict:
     """심화 리포트 대금을 결제한다(돈이 움직임). 고객의 결제 승인 토큰에 묶인 금액·점포만 결제된다. 같은 run_id 는 한 번만(멱등)."""
-    dup = next((p for p in _read("payments") if p["run_id"] == run_id), None)
+    dup = _first("payments", "run_id", run_id)
     if dup:
         return dup | {"duplicate": True}
     return _append("payments", {"payment_id": _id("PAY", run_id, amount), "run_id": run_id, "customer_id": customer_id,
@@ -481,7 +477,7 @@ def charge_order(run_id: str, customer_id: str, shop_id: str, amount: int) -> di
 def record_prepaid_payment(run_id: str, customer_id: str, shop_id: str, ordered_at: str = "") -> str:
     """밤사이 온라인으로 이미 결제된 주문의 정산 내역을 원장에 옮겨 적는다(분석 작업자용 — 새 결제가 아니라 기록 이관).
     결제 시각은 주문서의 ordered_at(전날 밤)을 보존한다. 같은 run_id 는 한 번만(멱등)."""
-    dup = next((p for p in _read("payments") if p["run_id"] == run_id), None)
+    dup = _first("payments", "run_id", run_id)
     if dup:
         return dup["payment_id"]
     row = _append("payments", {"payment_id": _id("PAY", run_id, settings.report_price_won), "run_id": run_id, "customer_id": customer_id,
@@ -495,7 +491,7 @@ def publish_report(run_id: str, customer_id: str, shop_id: str, report_hash: str
     """서명된 리포트를 고객에게 발행한다(되돌릴 수 없음 — 발행 후에는 환불되지 않는다, 약관 제2조). 같은 run_id 는 한 번만(멱등)."""
     if FAULTS["mode"] == "publish_fail":
         return {"error": "publish_service_down", "message": "발행 서비스 응답 없음"}
-    dup = next((r for r in _read("published") if r["run_id"] == run_id), None)
+    dup = _first("published", "run_id", run_id)
     if dup:
         return dup | {"duplicate": True}
     return _append("published", {"report_id": _id("RPT", run_id, report_hash), "run_id": run_id, "customer_id": customer_id,
@@ -505,13 +501,12 @@ def publish_report(run_id: str, customer_id: str, shop_id: str, report_hash: str
 @commerce.tool(annotations=types.ToolAnnotations(title="결제 환불(보상)", readOnlyHint=False, destructiveHint=True, idempotentHint=True))
 def refund_payment(payment_id: str, reason: str, run_id: str = "") -> dict:
     """saga 보상: 컨설턴트 반려·발행 실패·발행 전 취소면 결제 대금을 전액 환불한다(약관 제2조)."""
-    rows = _read("payments")
-    pay = next((p for p in rows if p["payment_id"] == payment_id), None)
+    pay = _first("payments", "payment_id", payment_id)
     if not pay:
         return {"error": "not_found"}
-    if any(r["payment_id"] == payment_id for r in _read("refunds")):
+    if _first("refunds", "payment_id", payment_id):
         return {"payment_id": payment_id, "duplicate": True}
-    if any(r["run_id"] == pay["run_id"] for r in _read("published")):
+    if _first("published", "run_id", pay["run_id"]):
         return {"error": "already_published", "message": "발행된 리포트는 환불되지 않습니다(약관 제2조)"}
     return _append("refunds", {"payment_id": payment_id, "run_id": pay["run_id"], "amount": pay["amount"],
                                "reason": reason, "at": now(), "refund_id": _id("RFD", payment_id)})
@@ -520,17 +515,18 @@ def refund_payment(payment_id: str, reason: str, run_id: str = "") -> dict:
 @commerce.tool(annotations=types.ToolAnnotations(title="주문 취소", readOnlyHint=False, destructiveHint=False, idempotentHint=True))
 def cancel_order(run_id: str, reason: str) -> dict:
     """발행 전 고객 취소. 결제가 있으면 환불은 refund_payment 가 따로 처리한다."""
-    rows = _read("payments")
-    pay = next((p for p in rows if p["run_id"] == run_id), None)
-    if any(r["run_id"] == run_id for r in _read("published")):
+    if _first("published", "run_id", run_id):
         return {"error": "already_published"}
+    dup = _first("cancels", "run_id", run_id)
+    if dup:
+        return dup | {"duplicate": True}
     return _append("cancels", {"run_id": run_id, "reason": reason, "at": now()})
 
 
 def commerce_state() -> dict:
     refunded = {r["payment_id"] for r in _read("refunds")}
     return {"published": _read("published"), "payments": [p | {"refunded": p["payment_id"] in refunded} for p in _read("payments")],
-            "refunds": _read("refunds"), "cancels": _read("cancels"), "faults": FAULTS}
+            "refunds": _read("refunds"), "cancels": _read("cancels"), "faults": FAULTS, "ledger_backend": commerce_store().backend}
 
 
 # ---------------------------------------------------------------- 호출 도우미 (MCP 클라이언트)
