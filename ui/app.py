@@ -29,6 +29,7 @@ st.set_page_config(page_title="cafepick · 카페 창업, 데이터로 결정하
                    layout="wide")
 
 from cf_client import API, AS_URL, BANK_URL, FRANCHISE_URL, do_login, go, init_state, public, ss  # noqa: E402
+from app.buildsig import code_hash  # noqa: E402
 from cf_shared import (CONCEPT_IMG, CONCEPTS, IMG, ZONES, cup, esc, flash, footer, html, icon, load_assets, pill,  # noqa: E402
                        topbar, unsplash)
 
@@ -36,18 +37,20 @@ load_assets()
 
 
 @st.cache_resource
-def boot_api() -> str:
-    """인가 서버·제휴사 2곳·API 가 없으면 uvicorn 자식 프로세스로 띄운다. /health 의 코드 해시가 같을 때만 기존 서버를 쓴다."""
+def boot_api(mine: str) -> str:
+    """인가 서버·제휴사 2곳·API 가 없으면 uvicorn 자식 프로세스로 띄운다. /health 의 코드 해시가 같을 때만 기존 서버를 쓴다.
+
+    코드 해시(mine)를 캐시 키로 받는다 — Streamlit Cloud 는 푸시를 받으면 프로세스를 재시작하지 않고 화면만 다시 그려서,
+    인자 없이 캐시하면 app/ 이 바뀌어도 옛 API 가 계속 돈다.
+    """
     import signal
     import subprocess
     import time
     from urllib.parse import urlparse
 
-    from app.buildsig import code_hash
     url = urlparse(API)
     if url.hostname not in ("localhost", "127.0.0.1") or os.getenv("CF_NO_SPAWN"):
         return "external"
-    mine = code_hash(ROOT)
 
     def build_of(u: str) -> str | None:
         try:
@@ -109,7 +112,7 @@ def boot_api() -> str:
     return "failed"
 
 
-BOOT = boot_api()
+BOOT = boot_api(code_hash(ROOT))
 init_state()
 
 CUSTOMERS = [("dojeon", "나도전", "퇴직 후 첫 창업 · 예산 1.5억", "브런치 카페 희망 · 경기"),

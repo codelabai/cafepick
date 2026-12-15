@@ -130,3 +130,21 @@ def test_file_to_postgres_migration_is_repeatable(tmp_path, pg_url):
         assert conn.execute("SELECT COUNT(*) AS n FROM commerce_events WHERE run_id=%s AND kind='payments'", (run_id,)).fetchone()["n"] == 1
     finally:
         conn.close()
+
+
+def test_postgres_backends_recover_after_server_drops_connections(pg_url):
+    """Neon 이 유휴 컴퓨트를 멈추며 연결을 끊은 뒤에도 원장·commerce 원장이 다시 접속해야 한다.
+
+    서버 쪽에서 연결을 강제로 끊으므로 pgserver 임시 서버에서만 돌린다(실제 DB 의 다른 세션을 끊지 않게)."""
+    if PG_URL:
+        pytest.skip("CF_TEST_POSTGRES_URL 실DB 에서는 다른 세션을 끊지 않는다")
+    import psycopg
+    store, commerce = Store(database_url=pg_url), PostgresCommerceStore(pg_url)
+    run_id = "RP-DROP-" + uuid.uuid4().hex[:8].upper()
+    store.create(run_id, "C201", "SH-1001", "hong.cons", "request", "pytest")
+    with psycopg.connect(normalize_database_url(pg_url), autocommit=True) as c:
+        c.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database()")
+    assert store.get(run_id)["run_id"] == run_id               # 예전에는 OperationalError 가 영구히 났다
+    assert commerce.first("payments", "run_id", run_id) is None
+    store.conn.close()
+    commerce.conn.close()
