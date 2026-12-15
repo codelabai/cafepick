@@ -6,7 +6,7 @@
 
 - **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로가 매시간 슬립 방지(잠든 앱 깨우기 포함).
 - **GitHub**: https://github.com/codelabai/cafepick (public, branch `main`)
-- **테스트**: 이 PC(pgserver 설치)에서 기본 파일 모드 81/81 통과 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 55초). pgserver가 없는 기본 설치는 79 pass + 실DB 2 skip.
+- **테스트**: 이 PC(pgserver 설치)에서 기본 파일 모드 89개(redis 환경 테스트 1개는 `.env` 의 REDIS_URL 이 있으면 실패, `test_customers_reread_after_external_write` 는 파일 시각 캐시 때문에 간헐 실패 — 둘 다 2026-12-16 이전부터) (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 55초). pgserver가 없는 기본 설치는 79 pass + 실DB 2 skip.
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
 - **UI 눈검증 완료**(AppTest): 랜딩·로그인·상권 탐색·주문(성공 경로)·진행·발행 리포트(서명자 이름 표시)·챗(그래프 근거)·상담 티켓·마이페이지·직원 콘솔 HITL 전체(서명→감사→발행)·운영 콘솔 8탭
 - **문서**: docs/ 9종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md`, 기능 점검은 `docs/08_기능점검_여정지도.md`
@@ -80,3 +80,7 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - SH-1007(회기): 통계 95일 만료(제8조) → 창업 비추천 52 — 주문하면 만료 경로 시연 가능
 - 대출 견적: 다온은행 60개월 연 4.9% 월 상환 941,273원 — "카페픽은 제휴사 연결로 수수료를 받습니다" 고지
 - 같은 점포도 고객(컨셉·예산)에 따라 점수가 다르다 — SH-1003이 고결(테이크아웃) 82점 vs 윤소희(디저트) 비추천 57점(eval V02)
+
+## 로그인 (상용 구조, 2026-12-16)
+- 입구가 둘이다: 고객 = 고객 로그인(클라이언트 `cafepick-app`), 임직원 = 임직원 출입 `?entry=desk`(`cafepick-desk`). 인가 서버·API 가 역할과 클라이언트를 대조한다(`app/security/clients.py`). 시연 계정 목록은 `DEMO_LOGIN=1`(기본)일 때만, 연속 5회 실패 시 5분 잠금, step-up 은 비밀번호 재입력 + 10분 토큰, 로그인 감사는 `state_dir/auth_audit.jsonl`.
+- 평가는 `.env` 의 실제 LLM 키를 쓰지 않게 돌릴 것 — Git Bash 의 `GEMINI_API_KEY= ...` 는 빈 값이 전달되지 않아 실제 키로 호출된다. 파이썬 안에서 `os.environ[k] = ""` 후 `runpy.run_module("eval.run_eval")`.

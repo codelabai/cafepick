@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from cf_client import api, get, go, ss, step_up
+from cf_client import api, get, go, ss, stepup_form
 from cf_shared import STATUS_TONE, empty_state, esc, html, icon, page_head, pill, show_report, vpill
 
 LANES = [("pending_consultant", "서명 대기", "signature", "text-honey"), ("pending_audit", "품질감사", "shield-halved", "text-berry"),
@@ -123,6 +123,9 @@ def decide(run_id: str, body: dict, back: str = "console") -> None:
     go(back, rid=None)
 
 
+AUTH_EVENT = {"login": "로그인", "step_up": "권한 상승", "login_failed": "로그인 실패", "login_locked": "잠금 중 시도", "login_wrong_entry": "다른 입구"}
+
+
 def auditq_page() -> None:
     if ss.rid:
         run_detail(ss.rid, "auditq")
@@ -146,12 +149,15 @@ def auditq_page() -> None:
             rows = "".join(f'<li class="cf-row text-[.8rem]"><span class="w-36 flex-none text-muted">{esc(d.get("ts", ""))}</span><span><b>{esc(d["run_id"])}</b> · '
                            f'{esc(d.get("stage", ""))}/{esc(d.get("action", ""))} by {esc(d.get("by", ""))} <span class="text-muted">{esc(d.get("comment", "")[:60])}</span></span></li>'
                            for d in aud["decisions"][:12])
+            auth = aud.get("auth", [])
+            rows += "".join(f'<li class="cf-row text-[.8rem]"><span class="w-36 flex-none text-muted">{esc(a.get("ts", ""))}</span><span><b>{esc(a["user"])}</b> · '
+                            f'{esc(AUTH_EVENT.get(a["event"], a["event"]))} <span class="text-muted">{esc(a.get("client", ""))} {esc(a.get("scope", ""))}</span></span></li>'
+                            for a in auth[:12])
             html(f'''<div class="flex flex-wrap gap-2">{pill(f"결정 기록 {len(aud['decisions'])}건", "caramel")}{pill(f"제3자 제공 {len(aud['sharing'])}건", "blue")}
-              {pill(f"Gateway {len(aud['gateway'])}건", "gray")}</div><ul class="mt-2">{rows}</ul>''')
+              {pill(f"Gateway {len(aud['gateway'])}건", "gray")}{pill(f"로그인 · 권한 상승 기록 {len(auth)}건", "caramel")}</div><ul class="mt-2">{rows}</ul>''')
         else:
             html(f'<div class="rounded-xl bg-berry-soft px-4 py-2.5 text-sm text-berry">{icon("ban", "mr-1.5")}403 insufficient_scope — 권한 상승 요청으로 step-up 하세요</div>')
-            if st.button("권한 상승 요청(audit:read)", key="stepup_audit", icon=":material/key:"):
-                step_up()
+            stepup_form("audit:read", "audit")
 
 
 def tickets_page() -> None:

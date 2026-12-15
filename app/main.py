@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 
 from .config import ROOT, settings
 from .domain import CLASS_LABEL, CLASS_RANK, ROLE_LABEL, Principal, can_view_run, consultant_of, customers, districts, shops
+from .security.clients import client_for
 from .security.ratelimit import TokenBucket
 from .security.tokens import TokenError, verify
 
@@ -132,7 +133,9 @@ def require(*scopes: str):
         if cred is None:
             raise oauth_challenge(TokenError("invalid_token", "Bearer 토큰이 필요합니다"), prm_url)
         try:
-            p, _ = verify(cred.credentials, set(scopes))
+            p, claims = verify(cred.credentials, set(scopes))
+            if p.role != "service" and claims.get("client_id") != client_for(p.role):   # 고객 앱 토큰으로 임직원 API 를 못 쓴다(그 반대도)
+                raise TokenError("invalid_token", "이 로그인 창용으로 발급된 토큰이 아닙니다(client 불일치)")
         except TokenError as e:
             raise oauth_challenge(e, prm_url) from e
         if not bucket.allow(p.username):
@@ -716,7 +719,8 @@ def audit(c: Caller = Depends(require("audit:read"))):
     from .gateway.gateway import gateway
     rows = STORE.list()
     decisions = [{"run_id": r["run_id"], "shop_id": r["shop_id"], "customer_id": r["customer_id"], **e} for r in rows for e in r["log"]]
-    return {"decisions": decisions, "sharing": STORE.sharing(), "gateway": gateway().audit[-100:][::-1],
+    from .security.aserver import recent_audit   # 인가 서버가 남긴 로그인·권한 상승 기록
+    return {"auth": recent_audit(), "decisions": decisions, "sharing": STORE.sharing(), "gateway": gateway().audit[-100:][::-1],
             "security_events": gateway().security_events[::-1],
             "consultants": {r["shop_id"]: consultant_of(r["shop_id"]) for r in rows}}
 

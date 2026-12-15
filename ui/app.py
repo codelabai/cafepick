@@ -28,7 +28,7 @@ sys.path.append(str(Path(__file__).resolve().parent))   # 뒤에 붙여야 ui/ap
 st.set_page_config(page_title="cafepick · 카페 창업, 데이터로 결정하세요", page_icon=str(Path(__file__).resolve().parent / "favicon.png"),
                    layout="wide")
 
-from cf_client import API, AS_URL, BANK_URL, FRANCHISE_URL, do_login, go, init_state, public, ss  # noqa: E402
+from cf_client import API, AS_URL, BANK_URL, DEMO, DEMO_PASSWORD, FRANCHISE_URL, go, init_state, login, public, ss  # noqa: E402
 from app.buildsig import code_hash  # noqa: E402
 from cf_shared import (CONCEPT_IMG, CONCEPTS, IMG, ZONES, cup, esc, flash, footer, html, icon, load_assets, pill,  # noqa: E402
                        topbar, unsplash)
@@ -302,6 +302,8 @@ def account_row(key: str, name: str, badge: str, desc: str, btn_key: str) -> boo
 
 
 def login_page() -> None:
+    """고객 로그인. 임직원은 입구가 다른 '임직원 출입' 화면(?entry=desk)으로 간다 — 인가 서버가 다른 입구의 계정을 거부한다.
+    시연 모드(DEMO_LOGIN, 기본 켜짐)에서만 시연 계정 목록이 펼침 칸에 보인다 — 목록 버튼도 같은 로그인 경로를 탄다."""
     if ss.get("notice"):
         st.warning(ss.pop("notice"), icon=":material/schedule:")
     with st.container(key="pg-auth"):
@@ -309,30 +311,62 @@ def login_page() -> None:
         with vis:
             auth_visual(IMG["login"], "WELCOME BACK", "좋은 자리는<br>데이터가 먼저 압니다.", "인가 코드 + PKCE(S256) + OIDC 로 안전하게 로그인합니다.")
         with form:
-            auth_head("SIGN IN", "로그인", "시연 계정으로 바로 입장하거나, 가입한 아이디로 로그인하세요.")
-            tab1, tab2 = st.tabs(["고객", "임직원"])
-            with tab1:
-                html(f'<div class="rounded-xl bg-honey-soft px-4 py-2.5 text-[.82rem] text-honey">{icon("key", "mr-1.5")}'
-                     '시연 계정 비밀번호는 모두 <code class="rounded bg-white/70 px-1.5 font-mono">demo1234</code> 입니다.</div>')
-                for uname, name, desc, extra in CUSTOMERS:
-                    if account_row(uname, name, "고객", f"{desc} · {extra}", f"in_{uname}") and do_login(uname, "customer"):
-                        go("explore")
-                html('<div class="flex items-center gap-3 py-2 text-[.78rem] text-muted"><span class="h-px flex-1 bg-line"></span>또는 아이디로 로그인<span class="h-px flex-1 bg-line"></span></div>')
-                with st.form("login_form", border=False):
-                    idv = st.text_input("아이디", key="login_id", placeholder="영문 소문자 3~20자", icon=":material/person:")
-                    pwv = st.text_input("비밀번호", type="password", key="login_pw", icon=":material/lock:")
-                    sent = st.form_submit_button("로그인", key="login_btn", type="primary", width="stretch")
-                if sent:
-                    if not idv.strip() or not pwv:
-                        st.warning("아이디와 비밀번호를 입력하세요")
-                    elif do_login(idv.strip().lower(), "customer", password=pwv):
-                        go("explore")
+            auth_head("SIGN IN", "고객 로그인", "가입한 아이디로 로그인하세요." + (f" 지금은 시연 모드라 시연 계정으로 바로 들어갈 수 있어요(비밀번호 {DEMO_PASSWORD})." if DEMO else ""))
+            login_form("app")
+            if DEMO:
+                demo_accounts("app")
+            html('<div class="mt-2 rounded-xl bg-foam px-4 py-2.5 text-[.8rem] leading-6 text-muted">'
+                 f'{icon("id-badge", "mr-1.5")}임직원(컨설턴트·품질감사·상담·운영)은 입구가 다른 <b>임직원 출입</b> 화면에서 로그인합니다. '
+                 '고객 계정은 그곳에서, 임직원 계정은 여기서 로그인되지 않아요.</div>')
+            with st.container(horizontal=True):
                 if st.button("아직 회원이 아니신가요? 회원가입", key="to_signup", type="tertiary", icon=":material/person_add:"):
                     go("signup")
-            with tab2:
-                for uname, name, role, title, desc in STAFF:
-                    if account_row(uname, name, title, desc, f"st_{uname}") and do_login(uname, role):
-                        go("console")
+                if st.button("임직원 출입 화면으로", key="to_desk", type="tertiary", icon=":material/badge:"):
+                    st.query_params["entry"] = "desk"
+                    st.rerun()
+    footer()
+
+
+def login_form(entry: str) -> None:
+    with st.form(f"login_{entry}", border=False):
+        uid = st.text_input("아이디", key=f"uid_{entry}", placeholder="영문 소문자 3~20자" if entry == "app" else "kim.cons", icon=":material/person:")
+        pw = st.text_input("비밀번호", key=f"pw_{entry}", type="password", icon=":material/lock:")
+        if st.form_submit_button("로그인", type="primary", width="stretch") and login(uid.strip().lower(), pw, entry):
+            go("explore" if entry == "app" else "console")
+
+
+def demo_accounts(entry: str) -> None:
+    """시연 모드 전용 — 실제 서비스에는 없는 계정 목록. 버튼은 시연 비밀번호로 같은 로그인 경로를 탄다."""
+    rows = CUSTOMERS if entry == "app" else STAFF
+    with st.expander(f"시연 계정 {len(rows)}개 — 시연 모드에서만 보여요", icon=":material/science:", expanded=entry == "desk"):
+        html(f'<div class="text-[.76rem] text-muted">비밀번호는 모두 <code class="rounded bg-white/70 px-1.5 font-mono">{esc(DEMO_PASSWORD)}</code> · 상용 화면에는 이 목록이 없어요(DEMO_LOGIN=0)</div>')
+        if entry == "app":
+            for uname, name, desc, extra in CUSTOMERS:
+                if account_row(uname, name, "고객", f"{desc} · {extra}", f"in_{uname}") and login(uname, DEMO_PASSWORD, entry):
+                    go("explore")
+        else:
+            for uname, name, role, title, desc in STAFF:
+                if account_row(uname, name, title, desc, f"in_{uname}") and login(uname, DEMO_PASSWORD, entry):
+                    go("console")
+
+
+def desk_login() -> None:
+    """임직원 전용 출입 화면(?entry=desk). 상용에서는 별도 도메인·사내 SSO·2단계 인증·사내망 제한이 붙는 자리다(docs/06 상용 전환)."""
+    with st.container(key="pg-auth"):
+        vis, form = st.columns([1, 1.08], gap="large")
+        with vis:
+            auth_visual(IMG["login"], "STAFF ONLY", "분석 라인으로<br>출근합니다.",
+                        "임직원 전용 입구입니다. 고객 계정은 쓸 수 없고, 감사 로그·운영 관리는 비밀번호를 다시 입력해야 10분간 열립니다.")
+        with form:
+            auth_head("STAFF SIGN IN", "임직원 출입", "컨설턴트 · 품질감사 · 상담 · 운영 계정으로 로그인하세요.")
+            login_form("desk")
+            if DEMO:
+                demo_accounts("desk")
+            html('<div class="mt-2 rounded-xl bg-foam px-4 py-2.5 text-[.8rem] leading-6 text-muted">'
+                 f'{icon("circle-info", "mr-1.5")}로그인 5회 연속 실패 시 5분 잠금 · 상용 전환 시 사내 SSO(OIDC)·2단계 인증·사내망 접속 제한을 더합니다.</div>')
+            if st.button("고객 화면으로 돌아가기", key="to_app", type="tertiary", icon=":material/arrow_back:"):
+                st.query_params.clear()
+                st.rerun()
     footer()
 
 
@@ -369,7 +403,7 @@ def signup_page() -> None:
                                                               "budget": int(budget), "concept": concept, "hope_zones": zones}, timeout=10)
                         if r.status_code == 200:
                             st.success(f"가입 완료 — {r.json()['name']}님, 로그인합니다")
-                            if do_login(uid, "customer", password=pw1):
+                            if login(uid, pw1, "app"):
                                 go("explore")
                         else:
                             detail = r.json().get("detail", {})
@@ -398,7 +432,10 @@ def router() -> None:
         ss.page = "explore" if ss.user["role"] == "customer" else "console"
     topbar()
     if not ss.user:
-        {"login": login_page, "signup": signup_page}.get(ss.page, lambda: (landing(), footer()))()
+        if st.query_params.get("entry") == "desk":   # 임직원 출입 화면은 입구(주소)가 따로다
+            desk_login()
+        else:
+            {"login": login_page, "signup": signup_page}.get(ss.page, lambda: (landing(), footer()))()
         return
     pages = CUSTOMER_PAGES if ss.user["role"] == "customer" else STAFF_PAGES
     with st.container(key="pg-app"):

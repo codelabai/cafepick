@@ -7,7 +7,7 @@
 | Day | 배운 것 | cafepick 에서 | 파일 |
 |---|---|---|---|
 | Day002~008 | FastAPI·의존성 주입·문제 상세(RFC 7807) | 리소스 API 30+ 경로, 403+WWW-Authenticate | `app/main.py` |
-| Day009~013 | OAuth 2.1·인가 코드·PKCE(S256)·OIDC | 인가 서버(:8071)·화면 서버 코드 교환·id_token 검증 | `app/security/aserver.py` `ui/cf_client.py` |
+| Day009~013 | OAuth 2.1·인가 코드·PKCE(S256)·OIDC·제한 | 인가 서버(:8071)·화면 서버 코드 교환·id_token 검증 · 입구 분리(고객 앱·임직원 콘솔 클라이언트 2개, 다른 입구 계정·토큰 거부) · 연속 5회 실패 5분 잠금 · 계정별 솔트(가입 계정 포함) · step-up 비밀번호 재입력 + 10분 토큰 · 로그인 감사 | `app/security/aserver.py` `ui/cf_client.py` |
 | Day014 | PostgreSQL | 주문 실행·발행 리포트·결제/환불 원장의 Postgres 저장소, 버전형 스키마 마이그레이션·JSONL/SQLite 이관(벡터 색인은 메모리 유지) | `app/db.py` `app/agents/store.py` `app/mcp/ledger_store.py` `app/migrate_postgres.py` |
 | Day015 | Redis | 고객별 멀티턴 대화 세션·시맨틱 답변 캐시를 TTL 키로 저장. `REDIS_URL`이 없거나 연결 실패면 같은 인터페이스의 메모리 모드 | `app/chat/state.py` `app/chat/service.py` |
 | Day014~018 | JWT RS256·scope·최소 권한 | 고객/컨설턴트/감사/상담/운영 로그인 scope, audit:read·ops:admin step-up | `app/security/tokens.py` |

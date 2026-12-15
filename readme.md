@@ -5,7 +5,7 @@
 ![MCP](https://img.shields.io/badge/MCP-2.3.0%20·%207%20servers-c0824a?style=flat-square)
 ![A2A](https://img.shields.io/badge/A2A-2%20partners%20·%20signed-2e7d4f?style=flat-square)
 ![Release Gate](https://img.shields.io/badge/Release%20Gate-8%2F8-2b2118?style=flat-square)
-![Tests](https://img.shields.io/badge/pytest-81%20passed-1f9d6b?style=flat-square)
+![Tests](https://img.shields.io/badge/pytest-89%20passed-1f9d6b?style=flat-square)
 
 > 가상 창업 플랫폼 **카페픽(CAFEPICK)** 의 고객용 서비스입니다. 카페 창업을 준비하는 고객이 점포 하나를 골라 **심화 리포트(49,000원)** 를 주문하면
 > 여러 AI 에이전트가 점포 실사 보고서(스캔 OCR)·상권 통계·관계 그래프(브랜드·가맹본부 폐점률)·손익 시뮬레이션·제휴사 대출/가맹 견적(A2A)을 병렬로 모으고,
@@ -53,9 +53,9 @@
 | 분석 에이전트 4종 채점 (Day081) | Step 1.0 · Plan 1.0 · E2E 1.0 · Rubric 1.0 |
 | Ragas (문의 챗) | faithfulness 0.986 · answer relevancy 1.0 · context precision 0.929 · context recall 0.952 |
 | 시뮬레이션 (Day084) | 168건 통과율 1.0 · 거부해야 할 질문 거부율 1.0 |
-| 보안 | OWASP LLM Top 10 시나리오 10/10 · 인가 실패 시험 13/13 · 유출 0건 |
+| 보안 | OWASP LLM Top 10 시나리오 10/10 · 인가 실패 시험 17/17 · 유출 0건 |
 | **Release Gate 8종** | **전부 통과** — 비용 $0.0028/건 · 생성 p95 0.93~1.17초 · 회귀 0.0 · 산출물 8/8 |
-| 테스트 | pytest **81개** 통과 (파일 모드·Postgres 모드 각각, pgserver 실DB 포함) |
+| 테스트 | pytest **89개** 통과 (파일 모드·Postgres 모드 각각, pgserver 실DB 포함) |
 
 ---
 
@@ -98,6 +98,10 @@
 | ![리포트](docs/images/16_report.png) 발행 리포트 — 서명 2명·리포트 지문 | ![챗](docs/images/17_chat.png) 물어보기 — 그래프 답변·단점 삭제 거부·상담 연결 |
 | ![진행](docs/images/20_progress.png) 주문 진행 — 에이전트 단계 타임라인 | ![Gateway](docs/images/22_gateway.png) 운영 — Tool 레지스트리 22개·보안 이벤트 |
 
+### 로그인 입구 (상용 구조)
+고객은 **고객 로그인**, 임직원은 입구가 다른 **임직원 출입** 화면(`?entry=desk`)에서 로그인합니다. 다른 입구의 계정은 인가 서버가 거부합니다.
+시연 모드(기본, `DEMO_LOGIN=1`)에서는 각 로그인 화면의 '시연 계정' 펼침 칸에서 바로 들어갈 수 있고, `DEMO_LOGIN=0` 이면 일반 로그인 폼만 보입니다.
+
 ---
 
 ## 3. 팀 구성과 역할
@@ -108,7 +112,7 @@
 | **이오리** | 데이터 엔지니어 | Knowledge Lake | 창업용 26문서 7형식 파이프라인(XLSX·스캔 OCR·HTML·MD·JSONL·HWPX·CSV)·OCR 신뢰도 폴백·마스킹, 기준일 상대 날짜 데이터 생성기 | `app/lake/` `data/make_data.py` |
 | **박미금** | 검색·보안 엔지니어 | Gateway·관계 그래프 | MCP Gateway(신원 주입·권역 관계·승인 토큰 해시·출력 정화·Attestation·Poisoning), 상권-브랜드-가맹본부 그래프·Text2Cypher | `app/gateway/` `app/graph/` |
 | **홍기흥** | 백엔드 엔지니어 | MCP·A2A·인증 | MCP 서버 7종 22 Tools, A2A 제휴사 2곳(서명 카드·최소 전송·회사별 서킷), OAuth 2.1+OBO·동의 클레임, 주문~발행 환불 saga, API | `app/mcp/` `app/a2a/` `app/security/` `app/main.py` |
-| **최강남** | 프론트엔드 · QA | 화면·평가·운영 | 카페 테마 UI(Tailwind 사전 컴파일·반응형)·고객 커머스·분석 라인 콘솔·운영 콘솔, 실행 추적+OTel·FinOps, 평가 하네스·Release Gate, pytest 81개 | `ui/` `app/ops/` `eval/` `tests/` |
+| **최강남** | 프론트엔드 · QA | 화면·평가·운영 | 카페 테마 UI(Tailwind 사전 컴파일·반응형)·고객 커머스·분석 라인 콘솔·운영 콘솔, 실행 추적+OTel·FinOps, 평가 하네스·Release Gate, pytest 89개 | `ui/` `app/ops/` `eval/` `tests/` |
 
 ---
 
@@ -285,6 +289,8 @@ Postgres 실DB 2개는 `pip install pgserver==0.1.4`를 한 개발 환경에서 
 - **OWASP LLM Top 10**: 중개사 설명 인젝션 정화 · 출력 스크립트 제거 · 서버 지문(Attestation) · 마켓플레이스 Tool 독성 스캔 · 한도·예산 라우팅 · 에이전트 발행/결제 권한 없음 — 10/10
 - 세부 위협 17종과 대응: `docs/governance/THREAT_MODEL.md`
 
+로그인 보호(상용 구조, Day009~017·087): 입구 분리(고객 앱 `cafepick-app` · 임직원 콘솔 `cafepick-desk` 클라이언트 2개 — 인가 서버가 역할과 입구를 대조하고, API 도 요청마다 토큰의 client 를 확인) · 계정별 솔트 PBKDF2 · 연속 5회 실패 시 5분 잠금(429 + Retry-After) · 권한 상승은 비밀번호 재입력 + 10분짜리 토큰 · 로그인·실패·잠금·권한 상승 감사 기록(감사 로그 화면).
+
 ---
 
 ## 11. 성능과 비용
@@ -353,7 +359,7 @@ cafepick/
 ├─ ui/               app.py(랜딩·로그인·라우터) cf_shared.py(상단바·리포트 렌더러) cf_pages.py(고객) cf_staff.py(직원) cf_ops.py(운영)
 │                    theme.css tailwind.css(사전 컴파일) favicon.png assets/ — 최강남
 ├─ eval/             run_eval.py harness.py ragas_lite.py golden_verdict.jsonl(8) golden_chat.jsonl(17) report.md — 최강남·김모란
-├─ tests/            81개 수집(기본 79 + 실DB 2 조건부)
+├─ tests/            89개 수집(기본 79 + 실DB 2 조건부)
 ├─ data/             make_data.py(기준일 상대 생성기) raw/(2027-06-22 고정) manifest.json                — 이오리
 ├─ docs/             00~08 문서 · governance/(ADR·위협 모델·런북·모델 카드 + 자동 생성 4종) · images/(화면 25장)
 ├─ streamlit_app.py  Streamlit Cloud 진입점
@@ -373,6 +379,8 @@ cafepick/
 - **Postgres 운영 검증**: 실제 Postgres 왕복과 파일 원장 이관은 pgserver로 확인했지만, Neon의 TLS branching·Docker compose 실기동과 다중 인스턴스 운영은 아직 미검증입니다. LangGraph 체크포인트·FinOps 원장은 파일입니다
 - **Redis·Neo4j 실제 서비스 검증**: Upstash/AuraDB 계정이 없어 실제 매니지드 서비스 연결은 미검증입니다. redis-py/neo4j 드라이버 계약과 폴백은 가짜 클라이언트 테스트로 확인했고, 주소가 없는 기본 모드는 전체 pytest·평가로 확인했습니다
 - **운영 콘솔 일부 탭 표시 오류**: 대시보드 건당 비용·A2A 제공 항목·비용 건당 평균·Release Gate 관문 값·Lake 원천/정제 수가 API 응답 키와 화면 키가 달라 비어 보입니다(2026-12-14 캡처 중 확인, 평가·API 값 자체는 정상). 수정 예정
+
+- 로그인은 과정 범위(Day009~017·087)까지 상용 구조로 만들었습니다. 고객 2단계 인증·본인확인, 임직원 사내 SSO·2단계 인증, 사내망/VPN 접속 제한, 접속기록 보관 기준은 **미구현**입니다 → `docs/06_배포.md` '상용 전환 체크리스트'
 
 ---
 

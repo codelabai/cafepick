@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from cf_client import api, get, ss, step_up
+from cf_client import api, get, ss, stepup_form
 from cf_shared import empty_state, esc, html, icon, page_head, pill
 
 BREAKER_KO = {"closed": "정상", "open": "차단", "half_open": "시험"}
@@ -106,8 +106,7 @@ def ops_page() -> None:
                     else:
                         ss.flash = f"장애 주입: {mode}"
                         st.rerun()
-                if st.button("권한 상승 요청 (ops:admin)", key="stepup_ops", icon=":material/key:"):
-                    step_up()
+                stepup_form("ops:admin", "ops")
             with st.container(horizontal=True):
                 if st.button(f"전달 방식 전환 (현재 {data.get('mode') or 'stream'})", key="a2a_mode", icon=":material/swap_horiz:"):
                     nxt = {"stream": "poll", "poll": "webhook", "webhook": "stream"}[data.get("mode") or "stream"]
