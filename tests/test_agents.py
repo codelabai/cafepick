@@ -185,3 +185,16 @@ def test_reconcile_refunds_orphan_payments_of_failed_runs(who, monkeypatch):
     assert next(x for x in st["payments"] if x["payment_id"] == pay)["refunded"]
     assert not next(x for x in st["payments"] if x["run_id"] == live["run_id"])["refunded"]
     assert run_id not in [x["run_id"] for x in runner.reconcile_orphan_payments()]  # 두 번 돌려도 한 번만 환불
+
+
+def test_previous_day_pending_run_expires_with_refund_and_leaves_line(who):
+    """체크포인트는 날마다 새 파일이라 지난 날 서명 대기는 이어 갈 수 없다 — 작업자가 만료 처리하고 결제를 돌려준다. 분석 라인은 오늘 판만."""
+    p, t = who("svc")
+    run_id = f"RP-0621-1003-{uuid.uuid4().hex[:4].upper()}"                            # 기준일(06-22) 전날 실행
+    pay = servers.record_prepaid_payment(run_id, "C203", "SH-1003")
+    runner.STORE.create(run_id, "C203", "SH-1003", "kim.cons", "request", "svc:cafepick-worker")
+    runner.STORE.update(run_id, status="pending_consultant")
+    assert run_id not in [r["run_id"] for r in runner.today_runs()]
+    assert run_id in [x["run_id"] for x in runner.reconcile_orphan_payments()]
+    assert runner.STORE.get(run_id)["status"] == "expired"
+    assert next(x for x in servers.commerce_state()["payments"] if x["payment_id"] == pay)["refunded"]

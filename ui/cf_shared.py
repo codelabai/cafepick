@@ -93,7 +93,8 @@ def pill(text: str, tone: str = "gray", ic: str = "") -> str:
 
 VERDICT_TONE = {"창업 추천": "green", "조건부 추천": "amber", "창업 비추천": "red", "추천": "green", "조건부": "amber", "비추천": "red"}
 STATUS_TONE = {"running": "blue", "paid": "blue", "pending_consultant": "amber", "pending_audit": "amber", "published": "green",
-               "refunded": "red", "reject_failed": "red", "failed": "red", "rejected": "red", "publish_failed": "red"}
+               "refunded": "red", "reject_failed": "red", "failed": "red", "rejected": "red", "publish_failed": "red", "expired": "red",
+               "archived": "gray"}
 TREND_TONE = {"상승": "green", "유지": "gray", "하락": "red"}
 TREND_ICON = {"상승": "arrow-trend-up", "유지": "minus", "하락": "arrow-trend-down"}
 DENSITY_TONE = {"낮음": "green", "보통": "gray", "높음": "amber", "과밀": "red"}
@@ -120,16 +121,16 @@ NAV_ALIAS = {"shop": "explore", "progress": "reports"}
 
 
 def staff_nav_items(role: str) -> list[tuple[str, str, str]]:
-    items = [("console", "분석 라인", ":material/view_kanban:")]
-    items += {"auditor": [("auditq", "품질감사", ":material/verified:")], "counselor": [("tickets", "상담 연결", ":material/support_agent:")],
-              "ops": [("ops", "운영 콘솔", ":material/monitoring:")]}.get(role, [])
-    return items
+    line = [("console", "분석 라인", ":material/view_kanban:")]
+    if role == "ops":                       # 운영자는 운영 콘솔(대시보드 · 밤사이 주문 처리)이 첫 화면
+        return [("ops", "운영 콘솔", ":material/monitoring:")] + line
+    return line + {"auditor": [("auditq", "품질감사", ":material/verified:")], "counselor": [("tickets", "상담 연결", ":material/support_agent:")]}.get(role, [])
 
 
 def home_page() -> str:
     if not ss.user:
         return "landing"
-    return "explore" if ss.user["role"] == "customer" else "console"
+    return {"customer": "explore", "ops": "ops"}.get(ss.user["role"], "console")
 
 
 def topbar() -> None:

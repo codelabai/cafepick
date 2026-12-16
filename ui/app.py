@@ -30,7 +30,7 @@ st.set_page_config(page_title="cafepick · 카페 창업, 데이터로 결정하
 
 from cf_client import API, AS_URL, BANK_URL, DEMO, DEMO_PASSWORD, FRANCHISE_URL, go, init_state, login, public, ss  # noqa: E402
 from app.buildsig import code_hash  # noqa: E402
-from cf_shared import (CONCEPT_IMG, CONCEPTS, IMG, ZONES, cup, esc, flash, footer, html, icon, load_assets, pill,  # noqa: E402
+from cf_shared import (CONCEPT_IMG, CONCEPTS, IMG, ZONES, cup, esc, flash, footer, home_page, html, icon, load_assets, pill,  # noqa: E402
                        topbar, unsplash)
 
 load_assets()
@@ -336,7 +336,7 @@ def login_form(entry: str) -> None:
         uid = st.text_input("아이디", key=f"uid_{entry}", placeholder="영문 소문자 3~20자" if entry == "app" else "kim.cons", icon=":material/person:")
         pw = st.text_input("비밀번호", key=f"pw_{entry}", type="password", icon=":material/lock:")
         if st.form_submit_button("로그인", type="primary", width="stretch") and login(uid.strip().lower(), pw, entry):
-            go("explore" if entry == "app" else "console")
+            go(home_page())
 
 
 def demo_accounts(entry: str) -> None:
@@ -351,7 +351,7 @@ def demo_accounts(entry: str) -> None:
         else:
             for uname, name, role, title, desc in STAFF:
                 if account_row(uname, name, title, desc, f"in_{uname}") and login(uname, DEMO_PASSWORD, entry):
-                    go("console")
+                    go(home_page())
 
 
 def desk_login() -> None:
@@ -433,7 +433,7 @@ STAFF_PAGES = {"console": console_page, "auditq": auditq_page, "tickets": ticket
 
 def router() -> None:
     if ss.user and ss.page in ("landing", "login", "signup"):
-        ss.page = "explore" if ss.user["role"] == "customer" else "console"
+        ss.page = home_page()
     topbar()
     if not ss.user:
         if st.query_params.get("entry") == "desk":   # 임직원 출입 화면은 입구(주소)가 따로다

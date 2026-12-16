@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import queue
 import threading
 import time
@@ -35,6 +36,8 @@ from .security.clients import client_for
 from .security.ratelimit import TokenBucket
 from .security.tokens import TokenError, verify
 
+DEMO = os.getenv("DEMO_LOGIN", "1") != "0"     # 시연 모드 — 화면의 시연 계정 목록과 같은 스위치
+
 log = logging.getLogger("cafepick")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -51,19 +54,24 @@ class State:
 state = State()
 
 
+JOBS_LOCK = threading.Lock()      # 작업자 주기 실행과 운영 콘솔 버튼이 같은 주문을 동시에 처리하지 않게
+
+
 def run_jobs_as_service() -> list:
-    """밤사이 접수된 심화 리포트 주문을 분석 작업자(서비스 토큰, client_credentials)로 처리한다."""
+    """밤사이 접수된 심화 리포트 주문을 분석 작업자(서비스 토큰, client_credentials)로 처리한다.
+    운영 콘솔의 '밤사이 주문 처리' 버튼도 이 경로를 탄다 — 고객 동의(제휴 견적)는 작업자 토큰에만 실리므로 운영자 토큰으로 돌리면 견적이 빠진다."""
     from .agents import runner
     from .security.tokens import service_token
-    tok = service_token()
-    p, _ = verify(tok)
-    state.last_jobs = settings.today.isoformat()
-    refunded = runner.reconcile_orphan_payments()          # 분석이 끝나지 못한 채 남은 결제를 먼저 환불한다
-    if refunded:
-        log.info(json.dumps({"event": "orphan_refunds", "runs": [r["run_id"] for r in refunded]}))
-    state.jobs_result = runner.process_requests(p, tok)
-    log.info(json.dumps({"event": "request_jobs", "runs": len(state.jobs_result)}))
-    return state.jobs_result
+    with JOBS_LOCK:
+        tok = service_token()
+        p, _ = verify(tok)
+        state.last_jobs = settings.today.isoformat()
+        refunded = runner.reconcile_orphan_payments()          # 분석이 끝나지 못한 채 남은 결제를 먼저 환불한다
+        if refunded:
+            log.info(json.dumps({"event": "orphan_refunds", "runs": [r["run_id"] for r in refunded]}))
+        state.jobs_result = runner.process_requests(p, tok)
+        log.info(json.dumps({"event": "request_jobs", "runs": len(state.jobs_result)}))
+        return state.jobs_result
 
 
 async def worker_loop():
@@ -463,7 +471,8 @@ def _names(rows: list[dict]) -> list[dict]:
     out = []
     for r in rows:
         d = districts().get(shops().get(r["shop_id"], {}).get("district", ""), {})   # 점포 원장에는 상권 '코드'만 있다 — 이름은 상권 원장에서
-        out.append(r | {"customer": names.get(r["customer_id"], ""), "district_name": d.get("name", ""), "zone": d.get("zone", "")})
+        out.append(r | {"customer": names.get(r["customer_id"], ""), "district_name": d.get("name", ""), "zone": d.get("zone", ""),
+                        "consultant_name": _user_name(r.get("consultant") or "")})
     return out
 
 
@@ -573,7 +582,8 @@ def ops_overview(c: Caller = Depends(require("ops:read"))):
     from .ops import tracing
     from .ops.ledger import LEDGER
     from .backends import persistence_status
-    rows = STORE.list()
+    from .agents.runner import overnight_status, today_runs
+    rows = today_runs()                                    # 오늘 판(보관 제외) — 지난 날 실행은 원장에만 남는다
     by_status: dict = {}
     for r in rows:
         by_status[r["status_label"]] = by_status.get(r["status_label"], 0) + 1
@@ -584,7 +594,14 @@ def ops_overview(c: Caller = Depends(require("ops:read"))):
     g = gateway()
     lat = sorted(r["ms"] for r in rows if r["ms"])
     cs = commerce_state()
-    return {"today": settings.today.isoformat(), "persistence": persistence_status(), "runs": len(rows), "by_status": by_status, "by_verdict": by_verdict,
+    ids = {r["run_id"] for r in rows}
+    pays_today = [p for p in cs["payments"] if p["run_id"] in ids]
+    refunds_today = [r for r in cs["refunds"] if r["run_id"] in ids]
+    by_code: dict = {}
+    for r in rows:
+        by_code[r["status"]] = by_code.get(r["status"], 0) + 1
+    return {"today": settings.today.isoformat(), "persistence": persistence_status(), "runs": len(rows), "by_status": by_status,
+            "by_code": by_code, "by_verdict": by_verdict,
             "p50_ms": lat[len(lat) // 2] if lat else 0, "p95_ms": lat[max(int(len(lat) * 0.95) - 1, 0)] if lat else 0,
             "cost": LEDGER.summary(), "cache": CACHE.stats(), "otel": tracing.otel_summary(),
             "gateway": {"calls": len(g.audit), "denied": sum(1 for a in g.audit if a["decision"] == "deny"), "security_events": len(g.security_events)},
@@ -592,8 +609,53 @@ def ops_overview(c: Caller = Depends(require("ops:read"))):
                           "failures": sum(1 for x in CALLS if x["partner"] == pid and x["status"] != "completed")} for pid, b in BREAKERS.items()},
             "commerce": {"published": len(cs["published"]), "payments": len(cs["payments"]), "refunds": len(cs["refunds"]),
                          "gmv": sum(p["amount"] for p in cs["payments"]), "refunded_won": sum(r["amount"] for r in cs["refunds"])},
+            "commerce_today": {"published": sum(1 for r in cs["published"] if r["run_id"] in ids), "payments": len(pays_today),
+                               "refunds": len(refunds_today), "gmv": sum(p["amount"] for p in pays_today),
+                               "refunded_won": sum(r["amount"] for r in refunds_today)},
+            "overnight": overnight_status(), "demo": DEMO,
             "feedback": STORE.feedback_summary(), "tickets": sum(1 for t in STORE.tickets() if t["status"] == "open"),
-            "last_jobs": state.last_jobs, "jobs": state.jobs_result, "worker": "on" if settings.worker_on else "off", "recent": _names(rows[:12])}
+            "last_jobs": state.last_jobs, "jobs": state.jobs_result, "worker": "on" if settings.worker_on else "off", "recent": _names(rows[:30])}
+
+
+@app.get("/ops/jobs")
+def ops_jobs(c: Caller = Depends(require("ops:read"))):
+    """오늘 처리할 밤사이 주문과 처리 결과."""
+    from .agents.runner import overnight_status
+    return {"today": settings.today.isoformat(), "orders": overnight_status(), "last_jobs": state.last_jobs,
+            "worker": "on" if settings.worker_on else "off"}
+
+
+@app.post("/ops/jobs")
+def ops_jobs_run(c: Caller = Depends(require("run:create"))):
+    """'밤사이 주문 처리' 버튼 — 아직 처리하지 않은 오늘 주문을 지금 처리한다. 작업자 권한으로 돌려 고객이 동의한 제휴 견적까지 붙는다."""
+    from .agents.runner import overnight_status
+    results = run_jobs_as_service()
+    log.info(json.dumps({"event": "ops_jobs", "by": c.p.username, "processed": len(results)}))
+    return {"processed": results, "orders": overnight_status()}
+
+
+@app.post("/ops/demo/reset")
+def ops_demo_reset(c: Caller = Depends(require("ops:admin"))):
+    """시연 초기화(시연 모드 전용, step-up 필요) — 오늘 판 실행을 보관하고 발행 전 결제는 환불, 장애·서킷을 되돌린다.
+    그다음 '밤사이 주문 처리'로 같은 주문을 처음부터 다시 시연할 수 있다. 원장 기록은 지우지 않는다(보관·환불로 남긴다)."""
+    from .a2a.client import BREAKERS
+    from .agents.runner import archive_today
+    from .mcp import servers
+    if not DEMO:
+        raise HTTPException(403, "시연 모드(DEMO_LOGIN=1)에서만 쓸 수 있습니다")
+    out = archive_today(c.p.username)
+    servers.FAULTS["mode"] = "none"
+    from .a2a.partners import ADMIN_KEY
+    for pid in BREAKERS:
+        try:
+            http, base = _partner_http(pid)
+            http.post(f"{base}/admin/faults", json={"mode": "none"}, headers={"X-Admin-Key": ADMIN_KEY})
+        except httpx.HTTPError:
+            pass
+        BREAKERS[pid].reset()
+    state.jobs_result = []
+    log.info(json.dumps({"event": "demo_reset", "by": c.p.username} | out))
+    return out
 
 
 @app.get("/ops/gateway")

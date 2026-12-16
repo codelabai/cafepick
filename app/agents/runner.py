@@ -115,6 +115,8 @@ def resume(run_id: str, decision: dict, approver: Principal, subject_token: str,
     row = STORE.get(run_id)
     if not row:
         raise RunError(404, "없는 실행")
+    if row["status"] in CLOSED:
+        raise RunError(409, f"{row['status_label']} 상태의 실행은 결정할 수 없습니다")
     p = pending(run_id)
     if not p:
         raise RunError(409, "결정 대기 중인 실행이 아닙니다")
@@ -164,8 +166,64 @@ def view(run_id: str) -> dict:
                   "cost_usd": LEDGER.run_cost(run_id), "tokens": {"in": tin, "out": tout}}
 
 
+CLOSED = ("archived", "expired")          # 결정·발행이 더는 일어나지 않는 상태(보관·기한 만료 — 결제는 환불됨)
+UNFINISHED = ("running", "paid", "pending_consultant", "pending_audit")
+
+
+def today_prefix() -> str:
+    """오늘 판 실행 ID 의 머리(RP-MMDD-). 실행 ID 는 기준일로 만든다 — CF_TODAY 로 기준일을 고정해도 그날 실행만 고른다."""
+    return f"RP-{settings.today.strftime('%m%d')}-"
+
+
+def today_runs(status: str | None = None) -> list[dict]:
+    """오늘 판 실행(보관 제외). 체크포인트는 날마다 새 파일이라 지난 날 실행은 서명·감사를 이어 갈 수 없다 — 화면은 오늘 판만 다룬다.
+    MMDD 는 해가 바뀌면 겹치므로 최근 7일 안에 만든 것만 본다."""
+    return STORE.list(status=status, run_prefix=today_prefix(), since=time.time() - 7 * 86400, exclude=("archived",))
+
+
 def visible_runs(p: Principal, status: str | None = None) -> list[dict]:
-    return [r for r in STORE.list(status=status) if can_view_run(p, r)]
+    return [r for r in today_runs(status) if can_view_run(p, r)]
+
+
+def order_key(r: dict) -> str:
+    return f"{settings.today}:{r['customer_id']}:{r['shop_id']}"
+
+
+def overnight_status() -> list[dict]:
+    """오늘 처리할 밤사이 주문과 처리 결과(운영 콘솔 '밤사이 주문 처리' 카드)."""
+    from ..domain import data
+    out = []
+    for r in data()["requests"]:
+        rid = STORE.job_done(order_key(r))
+        row = (STORE.get(rid) or {}) if rid else {}
+        out.append({"customer_id": r["customer_id"], "customer": customers().get(r["customer_id"], {}).get("name", r["customer_id"]),
+                    "shop_id": r["shop_id"], "consents": r.get("consents", []), "concept": r.get("concept", ""), "ordered_at": r.get("ordered_at", ""),
+                    "run_id": rid, "status": row.get("status"), "status_label": row.get("status_label"), "verdict": row.get("verdict"),
+                    "score": row.get("score"), "headline": row.get("headline")})
+    return out
+
+
+def archive_today(by: str) -> dict:
+    """시연 초기화: 오늘 판 실행을 보관 처리한다. 발행 전 실행은 결제를 환불하고, 밤사이 주문 처리 기록을 지워 다시 처리할 수 있게 한다.
+    발행된 리포트는 고객에게 이미 전달됐으므로 그대로 두고(보관 표시만), 원장 기록은 지우지 않는다."""
+    from ..mcp.servers import commerce_state
+    st = commerce_state()
+    pays = {p["run_id"]: p for p in st["payments"] if not p["refunded"]}
+    published = {r["run_id"] for r in st["published"]}
+    out = {"archived": 0, "refunded": 0, "refunded_won": 0}
+    for row in today_runs():
+        rid = row["run_id"]
+        pay = pays.get(rid)
+        if pay and rid not in published:
+            res = _refund_failed(rid, pay["payment_id"], f"시연 초기화({by})")
+            if not res.get("error"):
+                out["refunded"] += 1
+                out["refunded_won"] += pay["amount"]
+        STORE.update(rid, status="archived")
+        STORE.append_log(rid, {"stage": "archive", "text": f"시연 초기화로 보관 — {by}"})
+        out["archived"] += 1
+    STORE.clear_jobs(f"{settings.today}:")
+    return out
 
 
 def process_requests(requester: Principal, subject_token: str) -> list[dict]:
@@ -173,10 +231,10 @@ def process_requests(requester: Principal, subject_token: str) -> list[dict]:
     결제는 전날 밤 온라인으로 이미 끝났다 — 작업자는 그 정산 내역을 오늘 원장에 옮겨 적고(prepaid) 분석만 시작한다."""
     from ..domain import data
     from ..mcp.servers import record_prepaid_payment
-    todo = [r for r in data()["requests"] if not STORE.job_done(f"{settings.today}:{r['customer_id']}:{r['shop_id']}")]
+    todo = [r for r in data()["requests"] if not STORE.job_done(order_key(r))]
 
     def work(r):
-        key = f"{settings.today}:{r['customer_id']}:{r['shop_id']}"
+        key = order_key(r)
         run_id = f"RP-{settings.today.strftime('%m%d')}-{r['shop_id'][3:]}-{uuid.uuid4().hex[:4].upper()}"
         payment_id = record_prepaid_payment(run_id, r["customer_id"], r["shop_id"], r.get("ordered_at", ""))
         base = {"customer_id": r["customer_id"], "shop_id": r["shop_id"], "run_id": run_id}
@@ -210,7 +268,7 @@ STALE_RUNNING_S = 30 * 60
 
 
 def reconcile_orphan_payments() -> list[dict]:
-    """결제는 됐는데 분석이 끝나지 못한 주문(실패, 또는 프로세스가 죽어 30분 넘게 '분석 중')을 찾아 환불한다.
+    """결제는 됐는데 분석이 끝나지 못한 주문(실패, 프로세스가 죽어 30분 넘게 '분석 중', 지난 날의 서명·감사 대기)을 찾아 환불한다.
     작업자가 기동할 때 한 번 돈다 — 옛 코드가 환불 없이 남긴 결제도 여기서 정리된다. 발행·환불·진행 중인 건은 건드리지 않는다."""
     from ..mcp.servers import commerce_state
     st = commerce_state()
@@ -222,13 +280,17 @@ def reconcile_orphan_payments() -> list[dict]:
         row = STORE.get(pay["run_id"])
         if not row:
             continue
-        stale = row["status"] == "running" and time.time() - (row.get("updated_at") or 0) > STALE_RUNNING_S
-        if row["status"] != "failed" and not stale:
+        expired = row["status"] in UNFINISHED and not pay["run_id"].startswith(today_prefix())
+        stale = not expired and row["status"] == "running" and time.time() - (row.get("updated_at") or 0) > STALE_RUNNING_S
+        if row["status"] != "failed" and not stale and not expired:
             continue
-        if stale:
+        if expired:   # 체크포인트가 날마다 새 파일이라 지난 날 서명 대기는 이어 갈 수 없다 — 결제를 돌려준다
+            STORE.update(pay["run_id"], status="expired")
+            STORE.append_log(pay["run_id"], {"stage": "error", "text": "기준일이 지나 서명·감사를 이어 갈 수 없어 만료됨"})
+        elif stale:
             STORE.update(pay["run_id"], status="failed")
             STORE.append_log(pay["run_id"], {"stage": "error", "text": "분석 중 서버가 재시작돼 중단됨"})
-        res = _refund_failed(pay["run_id"], pay["payment_id"], "분석 실패" if not stale else "분석 중단")
+        res = _refund_failed(pay["run_id"], pay["payment_id"], "기한 만료" if expired else "분석 중단" if stale else "분석 실패")
         if not res.get("error"):
             fixed.append({"run_id": pay["run_id"], "payment_id": pay["payment_id"], "amount": pay["amount"]})
     return fixed

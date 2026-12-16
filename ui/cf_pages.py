@@ -229,7 +229,7 @@ def progress_view(v: dict) -> None:
         elif status == "published":
             html(f'''<div class="cf-card border-leaf/40"><span class="flex h-12 w-12 items-center justify-center rounded-full bg-leaf-soft text-lg text-leaf">{icon("mug-hot")}</span>
               <h3 class="mt-4 font-bold text-espresso">리포트가 발행됐습니다!</h3><p class="mt-2 text-sm text-muted">컨설턴트 서명이 끝난 리포트가 내 리포트 함에 도착했습니다.</p></div>''')
-        elif status in ("refunded", "reject_failed", "publish_failed", "failed"):
+        elif status in ("refunded", "reject_failed", "publish_failed", "failed", "expired", "archived"):
             html(f'''<div class="cf-card border-berry/40"><span class="flex h-12 w-12 items-center justify-center rounded-full bg-berry-soft text-lg text-berry">{icon("rotate-left")}</span>
               <h3 class="mt-4 font-bold text-espresso">{esc(v.get("status_label") or "분석 반려")}</h3>
               <p class="mt-2 text-sm text-muted">분석이 반려되었거나 발행에 실패해 결제 대금이 전액 환불됩니다(약관 제2조). 결제·환불 내역은 마이페이지에서 확인하세요.</p></div>''')

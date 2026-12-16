@@ -173,3 +173,39 @@ def test_health_reports_boot_build_not_disk_build(client, monkeypatch):
     monkeypatch.setattr(buildsig, "code_hash", lambda root=None: "new-code-on-disk")
     body = client.get("/health").json()
     assert body["build"] == main.BUILD != "new-code-on-disk" and body["build_at"] == "boot"
+
+
+OPS_ADMIN = "openid report:read ops:read run:create lake:read ops:admin"
+
+
+def test_ops_overnight_button_processes_once_with_partner_quotes(client, auth, monkeypatch):
+    """운영 콘솔 '밤사이 주문 처리' — 작업자 권한으로 돌아 고객이 동의한 제휴 견적까지 붙고, 두 번 눌러도 한 번만 처리된다."""
+    from app import domain
+    real = domain.data()
+    order = {"customer_id": "C201", "shop_id": "SH-1016", "consents": ["loan"], "ordered_at": "2027-06-21T23:40:00", "concept": "브런치 카페"}
+    monkeypatch.setattr(domain, "data", lambda: real | {"requests": [order]})
+    h = auth("choi.ops")
+    before = client.get("/ops/jobs", headers=h).json()["orders"]
+    assert before[0]["run_id"] is None and before[0]["customer"] == "나도전"
+    assert client.post("/ops/jobs", headers=auth("kim.cons")).status_code == 403            # 컨설턴트는 못 누른다
+    r = client.post("/ops/jobs", headers=h).json()
+    assert len(r["processed"]) == 1 and r["orders"][0]["status"] == "pending_consultant" and r["orders"][0]["score"]
+    v = client.get(f"/runs/{r['orders'][0]['run_id']}", headers=h).json()
+    assert (v.get("quotes") or {}).get("loan", {}).get("partner") == "daonbank"                                         # 운영자 토큰이 아니라 작업자 토큰 → 동의 견적 포함
+    assert client.post("/ops/jobs", headers=h).json()["processed"] == []                     # 이미 처리한 주문은 다시 결제·분석하지 않는다
+
+
+def test_demo_reset_archives_today_and_refunds_unpublished(client, auth, monkeypatch):
+    """시연 초기화 — step-up(ops:admin) 필요. 오늘 판 실행을 보관하고 발행 전 결제는 환불, 처리 기록을 지워 같은 주문을 다시 처리할 수 있다."""
+    from app.agents import runner
+    from app.mcp.servers import _read
+    rid = client.post("/orders", json={"shop_id": "SH-1005", "consents": [], "agree": True}, headers=auth("gogyeol")).json()["run_id"]
+    runner.STORE.mark_job(f"{runner.settings.today}:C203:SH-9999", rid)
+    assert client.post("/ops/demo/reset", headers=auth("choi.ops")).status_code == 403      # step-up 없이는 안 된다
+    out = client.post("/ops/demo/reset", headers=auth("choi.ops", OPS_ADMIN)).json()
+    assert out["archived"] >= 1 and out["refunded"] >= 1
+    assert runner.STORE.get(rid)["status"] == "archived"
+    assert [x for x in _read("refunds") if x["run_id"] == rid]                               # 결제는 돌려준다
+    assert rid not in [r["run_id"] for r in client.get("/runs", headers=auth("choi.ops")).json()["runs"]]
+    assert client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=auth("hong.cons")).status_code == 409   # 환불된 실행은 발행 불가
+    assert runner.STORE.job_done(f"{runner.settings.today}:C203:SH-9999") is None

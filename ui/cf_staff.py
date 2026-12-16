@@ -10,7 +10,7 @@ from cf_shared import STATUS_TONE, empty_state, esc, html, icon, page_head, pill
 LANES = [(("running", "paid"), "분석 중", "hourglass-half", "text-sky"),
          (("pending_consultant",), "서명 대기", "signature", "text-honey"), (("pending_audit",), "품질감사", "shield-halved", "text-berry"),
          (("published",), "발행 완료", "circle-check", "text-leaf"),
-         (("refunded", "reject_failed", "publish_failed", "failed", "rejected"), "반려 · 실패", "rotate-left", "text-muted")]
+         (("refunded", "reject_failed", "publish_failed", "failed", "rejected", "expired"), "반려 · 실패", "rotate-left", "text-muted")]
 NODE_KO = {"plan": "접수·계획", "surveyor": "실사 보고서 판독", "analyst": "상권·유동·트렌드 분석", "financier": "손익 시뮬레이션",
            "partner": "제휴사 견적(A2A)", "judge": "분석 기준표 계산", "writer": "리포트 작성", "critic": "근거·고지 검증",
            "consultant": "컨설턴트 결정", "edit": "컨설턴트 수정", "audit": "품질감사", "publish": "발행", "refund": "환불"}

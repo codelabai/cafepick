@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 """
 STATUS_LABEL = {"running": "분석 중", "paid": "결제 완료 · 분석 대기", "pending_consultant": "컨설턴트 서명 대기", "pending_audit": "품질감사 대기",
                 "published": "리포트 발행", "refunded": "반려 · 전액 환불", "reject_failed": "반려(환불 오류)", "publish_failed": "발행 실패",
-                "rejected": "반려", "failed": "실패"}
+                "rejected": "반려", "failed": "실패", "expired": "기한 만료 · 전액 환불", "archived": "시연 초기화로 보관"}
 
 
 def _json_value(value, default):
@@ -138,12 +138,22 @@ class Store:
         d["status_label"] = STATUS_LABEL.get(d["status"], d["status"])
         return d
 
-    def list(self, customer_id: str | None = None, consultant: str | None = None, status: str | None = None, limit: int = 300) -> list[dict]:
+    def list(self, customer_id: str | None = None, consultant: str | None = None, status: str | None = None, limit: int = 300,
+             run_prefix: str | None = None, since: float | None = None, exclude: tuple[str, ...] = ()) -> list[dict]:
         q, args = "SELECT * FROM runs WHERE 1=1", []
         for col, val in (("customer_id", customer_id), ("consultant", consultant), ("status", status)):
             if val is not None:
                 q += f" AND {col}=?"
                 args.append(val)
+        if run_prefix:
+            q += " AND run_id LIKE ?"
+            args.append(run_prefix + "%")
+        if since is not None:
+            q += " AND created_at >= ?"
+            args.append(since)
+        for st in exclude:
+            q += " AND status <> ?"
+            args.append(st)
         q += " ORDER BY created_at DESC LIMIT ?"
         args.append(limit)
         return [self._row(r) for r in self._all(q, args)]
@@ -235,6 +245,10 @@ class Store:
     def job_done(self, key: str) -> str | None:
         r = self._all("SELECT run_id FROM jobs WHERE job_key=?", (key,))
         return r[0]["run_id"] if r else None
+
+    def clear_jobs(self, prefix: str) -> None:
+        """그날 밤사이 주문의 처리 기록을 지운다(시연 초기화 — 같은 주문을 다시 처리할 수 있게)."""
+        self._exec("DELETE FROM jobs WHERE job_key LIKE ?", (prefix + "%",))
 
     def mark_job(self, key: str, run_id: str) -> None:
         if self.pg:

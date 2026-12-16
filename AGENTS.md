@@ -6,7 +6,7 @@
 
 - **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로가 매시간 슬립 방지(잠든 앱 깨우기 포함).
 - **GitHub**: https://github.com/codelabai/cafepick (public, branch `main`)
-- **테스트**: 94개 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 35초). conftest 가 app import 전에 DATABASE_URL·REDIS_URL·NEO4J_URI 를 비운다 — 이 PC 의 `.env` 에는 **라이브 Neon URL** 이 있어서, 비우지 않으면 테스트가 운영 원장에 붙는다(2026-12-16 수정). 실Postgres 왕복은 pgserver 임시 서버로만.
+- **테스트**: 97개 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 35초). conftest 가 app import 전에 DATABASE_URL·REDIS_URL·NEO4J_URI 를 비운다 — 이 PC 의 `.env` 에는 **라이브 Neon URL** 이 있어서, 비우지 않으면 테스트가 운영 원장에 붙는다(2026-12-16 수정). 실Postgres 왕복은 pgserver 임시 서버로만.
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
 - **UI 눈검증 완료**(AppTest): 랜딩·로그인·상권 탐색·주문(성공 경로)·진행·발행 리포트(서명자 이름 표시)·챗(그래프 근거)·상담 티켓·마이페이지·직원 콘솔 HITL 전체(서명→감사→발행)·운영 콘솔 8탭
 - **문서**: docs/ 9종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md`, 기능 점검은 `docs/08_기능점검_여정지도.md`
@@ -100,3 +100,16 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - **배포해도 옛 API 가 계속 돈 문제(같은 날 발견)**: `/health` 가 코드 해시를 요청 때마다 디스크에서 계산해, 푸시 뒤 옛 프로세스도 새 해시를 보고 → `boot_api` 가 '이미 최신'으로 보고 재기동하지 않았다(UI 는 새 코드, API 는 옛 코드). → 해시는 기동 시점 값(`BUILD`)에 `build_at: boot` 를 붙이고, UI 의 `build_of` 는 이 표시가 없는 서버를 'stale' 로 보고 죽인 뒤 새로 띄운다(stockpick 과 같은 방식). 로컬 Windows 의 netstat 출력(cp949)도 `errors=replace`.
   검증: 한 폴더에서 옛 서버를 띄운 채 파일만 새 코드로 바꾸고 UI 첫 접속 → 옛 API 재기동 · 미환불 3건 환불 · 주문 3건 서명 대기.
 - **남은 한계**: `settings.today` 는 프로세스 시작 시각에 고정된다 — keepalive 로 프로세스가 계속 살면 날짜가 넘어가지 않아 '밤사이 주문'이 다음 날 다시 돌지 않는다(배포·재부팅 때 갱신).
+
+## 2026-12-16 운영 콘솔 전면 개편 · 시연 가이드(docs/07) 기준 데이터 흐름 정리
+- **가이드 점검 스크립트 방식**: pgserver 임시 Postgres + 오늘 날짜 + 실제 OAuth(인가 코드+PKCE, 클라이언트 분리)로 TestClient 에서 docs/07 전 과정(67개 항목: 87·72·82·85·52점, 감점 조문, 견적 941,273원,
+  챗 8종, 서명·감사·발행, 권역 404, 지문 7개, 마켓플레이스, 버린 항목, 403 가드, Release Gate, 그래프 질의, 티켓)을 확인 — 백엔드는 전부 일치, 틀린 건 운영 화면이었다.
+- **운영 화면이 없는 키를 읽던 버그**: 건당 비용 `per_run_avg`(실제 `per_verdict_usd`) → 늘 $0, 캐시 절감 `cache_saved_usd`(실제 `cache_saving_usd`), A2A `dropped`(실제 `dropped_fields`) → 버린 항목 '-',
+  Release Gate `gates[].pass/detail`(실제 `result/desc/value/threshold`) → 전부 빨간 X, 마켓플레이스 심사 미표시. `ui/cf_ops.py` 를 응답 구조 기준으로 다시 썼다(파일 머리 주석 참고).
+- **운영자 첫 화면 = 운영 콘솔**(`home_page`·`staff_nav_items`). 대시보드: KPI 8 · 밤사이 주문 처리 카드 · 상태/판정 분포 · 오늘 실행 표 · Gateway/A2A/관측/고객 반응/누적 원장/저장소. 실행 추적은 워터폴.
+- **밤사이 주문 처리 버튼**: `GET/POST /ops/jobs` — POST 는 `run_jobs_as_service()`(작업자 토큰 → 고객 동의 제휴 견적 포함, `JOBS_LOCK` 으로 작업자 주기 실행과 동시 처리 방지). 운영자 토큰으로 돌리던 `/jobs/requests` 는 견적이 빠진다.
+- **시연 초기화**: `POST /ops/demo/reset`(ops:admin step-up, `DEMO_LOGIN=1` 일 때만) — 오늘 판 실행을 `archived` 로, 발행 전 결제 환불, 그날 jobs 기록 삭제, 제휴사·발행 장애와 서킷 초기화. 원장은 지우지 않는다. 보관·만료 실행은 `resume` 이 409.
+- **오늘 판 한정**: `/runs`·운영 대시보드는 `runner.today_runs()`(실행 ID 머리 `RP-MMDD-` + 최근 7일, 보관 제외). Postgres 원장은 날을 넘어 쌓이는데 체크포인트는 날마다 새 파일이라
+  지난 날 서명 대기는 재개 불가 → `reconcile_orphan_payments` 가 `expired`(기한 만료 · 전액 환불)로 정리. 실행 ID 기준이라 `CF_TODAY` 고정(테스트 2027-06-22)에서도 맞다.
+- ops:admin 동작(장애 주입·발행 장애·시연 초기화)이 403 이면 화면이 그 자리에서 step-up 폼을 띄운다(예전엔 403 을 무시하고 '적용됨' 안내 — 가이드 12절의 알려진 한계였음).
+- 화면 검증 스크립트 패턴: Streamlit 은 재실행 중 같은 버튼이 잠깐 두 번 잡힌다 → Playwright 에서 `.first`.
