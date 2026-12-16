@@ -4,6 +4,10 @@ import os
 # load_dotenv 는 이미 있는 환경 변수를 덮지 않으므로, app 을 import 하기 전에 빈 값으로 고정한다.
 for _k in ("OPENAI_API_KEY", "GEMINI_API_KEY"):
     os.environ[_k] = ""
+# 실DB(Neon·Upstash·AuraDB)에도 붙지 않는다 — .env 에 라이브 URL 이 있으면 테스트가 운영 원장에 쓰게 된다.
+# 실제 Postgres 왕복 테스트는 pgserver 임시 서버 URL 을 직접 넘긴다
+for _k in ("DATABASE_URL", "CF_DATABASE_URL", "REDIS_URL", "NEO4J_URI", "CF_NEO4J_URI"):
+    os.environ[_k] = ""
 import shutil
 import tempfile
 

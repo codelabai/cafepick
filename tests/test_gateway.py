@@ -78,6 +78,20 @@ def test_attestation_disables_changed_server(monkeypatch):
     assert not g2.registry["finance.simulate_pl"].enabled and g2.registry["policy.check_text"].enabled
 
 
+def test_attestation_ignores_docstring_indentation(monkeypatch):
+    """Python 3.13+ 는 여러 줄 독스트링의 공통 들여쓰기를 컴파일 때 지운다. 기준 지문은 3.11 에서 만들었으므로
+    들여쓰기 차이로 지문이 바뀌면 라이브(Cloud, 더 높은 Python)에서 customer 서버가 꺼져 분석이 전부 실패한다(2026-12-16)."""
+    import inspect
+    from app.mcp import servers
+    real = servers.describe()
+    assert any("\n" in t["description"] for t in real)          # 여러 줄 독스트링이 실제로 있다(customer.upsert_profile)
+    py313 = [t | {"description": inspect.cleandoc(t["description"])} for t in real]
+    monkeypatch.setattr(servers, "describe", lambda: py313)
+    g = Gateway()
+    assert all(v["status"] == "trusted" for v in g.attestation().values())
+    assert g.registry["customer.get_profile"].enabled
+
+
 def test_rate_limit(who):
     tok = agent_token(who)
     g = Gateway(per_min=3)

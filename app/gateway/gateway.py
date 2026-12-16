@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import json
 import threading
 import time
@@ -95,7 +96,9 @@ class Gateway:
 
     # ------------------------------------------------------------------ Attestation (Day069)
     def _server_fp(self, server: str, tools: list[dict]) -> str:
-        defs = [{"name": t["name"], "description": t["description"], "params": t["params"], "destructive": t["destructive"]}
+        # 설명은 cleandoc 으로 정규화한다 — Python 3.13+ 는 여러 줄 독스트링의 들여쓰기를 컴파일 때 지워서,
+        # 정규화하지 않으면 같은 코드라도 Python 버전마다 지문이 달라져 서버가 꺼진다(2026-12-16 라이브 장애)
+        defs = [{"name": t["name"], "description": inspect.cleandoc(t["description"]), "params": t["params"], "destructive": t["destructive"]}
                 for t in tools if t["server"] == server]
         return sec.fingerprint(server, SERVER_VERSION, defs)
 

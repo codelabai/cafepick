@@ -174,22 +174,61 @@ def process_requests(requester: Principal, subject_token: str) -> list[dict]:
     from ..domain import data
     from ..mcp.servers import record_prepaid_payment
     todo = [r for r in data()["requests"] if not STORE.job_done(f"{settings.today}:{r['customer_id']}:{r['shop_id']}")]
-    out = []
 
     def work(r):
+        key = f"{settings.today}:{r['customer_id']}:{r['shop_id']}"
         run_id = f"RP-{settings.today.strftime('%m%d')}-{r['shop_id'][3:]}-{uuid.uuid4().hex[:4].upper()}"
         payment_id = record_prepaid_payment(run_id, r["customer_id"], r["shop_id"], r.get("ordered_at", ""))
-        return start(r["customer_id"], r["shop_id"], requester, subject_token, r["consents"], "request",
-                     r.get("concept", ""), payment_id, run_id)
+        base = {"customer_id": r["customer_id"], "shop_id": r["shop_id"], "run_id": run_id}
+        try:
+            v = start(r["customer_id"], r["shop_id"], requester, subject_token, r["consents"], "request",
+                      r.get("concept", ""), payment_id, run_id)
+        except Exception as e:
+            # 분석이 못 가면 선결제를 바로 돌려주고(약관 제2조) 주문을 처리 완료로 적는다 — 재기동 때마다 같은 주문을
+            # 다시 결제하던 문제(2026-12-16 라이브: 주문 3건 → 결제 6건 · 환불 0건). 고객은 다시 주문하면 된다
+            reason = e.desc if isinstance(e, RunError) else f"{type(e).__name__}: {e}"
+            _refund_failed(run_id, payment_id, reason)
+            STORE.mark_job(key, run_id)
+            return base | {"error": reason[:200]}
+        STORE.mark_job(key, v["run_id"])
+        return base | {"status": v["status"]}
 
     with concurrent.futures.ThreadPoolExecutor(3) as ex:
-        futs = {ex.submit(work, r): r for r in todo}
-        for f in concurrent.futures.as_completed(futs):
-            r = futs[f]
-            try:
-                v = f.result()
-                STORE.mark_job(f"{settings.today}:{r['customer_id']}:{r['shop_id']}", v["run_id"])
-                out.append({"customer_id": r["customer_id"], "shop_id": r["shop_id"], "run_id": v["run_id"], "status": v["status"]})
-            except Exception as e:
-                out.append({"customer_id": r["customer_id"], "shop_id": r["shop_id"], "error": str(e)[:200]})
+        out = list(ex.map(work, todo))
     return sorted(out, key=lambda x: x["customer_id"])
+
+
+def _refund_failed(run_id: str, payment_id: str, reason: str) -> dict:
+    """분석이 끝나지 못한 주문의 결제 대금을 전액 환불한다(saga 보상). 같은 결제는 한 번만 환불된다(refund_payment 멱등)."""
+    from ..mcp.servers import refund_payment
+    res = refund_payment(payment_id, f"분석 미완료로 자동 환불: {reason}"[:200], run_id)
+    STORE.append_log(run_id, {"stage": "refund", "text": "자동 환불 " + ("완료" if not res.get("error") else f"실패 — {res['error']}")})
+    return res
+
+
+STALE_RUNNING_S = 30 * 60
+
+
+def reconcile_orphan_payments() -> list[dict]:
+    """결제는 됐는데 분석이 끝나지 못한 주문(실패, 또는 프로세스가 죽어 30분 넘게 '분석 중')을 찾아 환불한다.
+    작업자가 기동할 때 한 번 돈다 — 옛 코드가 환불 없이 남긴 결제도 여기서 정리된다. 발행·환불·진행 중인 건은 건드리지 않는다."""
+    from ..mcp.servers import commerce_state
+    st = commerce_state()
+    done = {r["run_id"] for r in st["published"]} | {r["run_id"] for r in st["refunds"]}
+    fixed = []
+    for pay in st["payments"]:
+        if pay["refunded"] or pay["run_id"] in done:
+            continue
+        row = STORE.get(pay["run_id"])
+        if not row:
+            continue
+        stale = row["status"] == "running" and time.time() - (row.get("updated_at") or 0) > STALE_RUNNING_S
+        if row["status"] != "failed" and not stale:
+            continue
+        if stale:
+            STORE.update(pay["run_id"], status="failed")
+            STORE.append_log(pay["run_id"], {"stage": "error", "text": "분석 중 서버가 재시작돼 중단됨"})
+        res = _refund_failed(pay["run_id"], pay["payment_id"], "분석 실패" if not stale else "분석 중단")
+        if not res.get("error"):
+            fixed.append({"run_id": pay["run_id"], "payment_id": pay["payment_id"], "amount": pay["amount"]})
+    return fixed

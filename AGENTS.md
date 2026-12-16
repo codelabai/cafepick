@@ -6,7 +6,7 @@
 
 - **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로가 매시간 슬립 방지(잠든 앱 깨우기 포함).
 - **GitHub**: https://github.com/codelabai/cafepick (public, branch `main`)
-- **테스트**: 이 PC(pgserver 설치)에서 기본 파일 모드 89개(redis 환경 테스트 1개는 `.env` 의 REDIS_URL 이 있으면 실패, `test_customers_reread_after_external_write` 는 파일 시각 캐시 때문에 간헐 실패 — 둘 다 2026-12-16 이전부터) (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 55초). pgserver가 없는 기본 설치는 79 pass + 실DB 2 skip.
+- **테스트**: 93개 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 35초). conftest 가 app import 전에 DATABASE_URL·REDIS_URL·NEO4J_URI 를 비운다 — 이 PC 의 `.env` 에는 **라이브 Neon URL** 이 있어서, 비우지 않으면 테스트가 운영 원장에 붙는다(2026-12-16 수정). 실Postgres 왕복은 pgserver 임시 서버로만.
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
 - **UI 눈검증 완료**(AppTest): 랜딩·로그인·상권 탐색·주문(성공 경로)·진행·발행 리포트(서명자 이름 표시)·챗(그래프 근거)·상담 티켓·마이페이지·직원 콘솔 HITL 전체(서명→감사→발행)·운영 콘솔 8탭
 - **문서**: docs/ 9종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md`, 기능 점검은 `docs/08_기능점검_여정지도.md`
@@ -84,3 +84,17 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 ## 로그인 (상용 구조, 2026-12-16)
 - 입구가 둘이다: 고객 = 고객 로그인(클라이언트 `cafepick-app`), 임직원 = 임직원 출입 `?entry=desk`(`cafepick-desk`). 인가 서버·API 가 역할과 클라이언트를 대조한다(`app/security/clients.py`). 시연 계정 목록은 `DEMO_LOGIN=1`(기본)일 때만, 연속 5회 실패 시 5분 잠금, step-up 은 비밀번호 재입력 + 10분 토큰, 로그인 감사는 `state_dir/auth_audit.jsonl`.
 - 평가는 `.env` 의 실제 LLM 키를 쓰지 않게 돌릴 것 — Git Bash 의 `GEMINI_API_KEY= ...` 는 빈 값이 전달되지 않아 실제 키로 호출된다. 파이썬 안에서 `os.environ[k] = ""` 후 `runpy.run_module("eval.run_eval")`.
+
+## 2026-12-16 라이브 장애 — 분석 라인이 비어 보임(주문 전부 실패) · 원인과 수정
+- **증상**: 컨설턴트 칸반이 전부 '비어 있음'인데 '전체 N건'. 운영 콘솔: 상태 '실패 6' · 결제 6건 · 환불 0건 · 작업자 "서버 지문 변경 — 보안 재검토 전까지 비활성", Gateway 탭에서 `customer` 만 빨간 X.
+- **근본 원인**: Python 3.13+ 는 여러 줄 독스트링의 들여쓰기를 컴파일 때 지운다. 기준 지문(`app/gateway/approved_servers.json`)은 로컬 3.11 에서 만들었고 Cloud 는 더 높은 Python 이라,
+  여러 줄 독스트링을 가진 유일한 Tool(`customer.upsert_profile`)의 지문만 달라져 customer 서버가 꺼졌다 → `get_profile` 불가 → 분석 전부 실패. 재부팅으로는 안 고쳐진다.
+  → `Gateway._server_fp` 가 설명을 `inspect.cleandoc` 으로 정규화(버전 무관) + 기준 지문 재승인(customer 만 바뀜). Tool 설명을 고치면 `python -m app.gateway.approve` 로 재승인할 것.
+- **돈 문제(같이 발견)**: ① 작업자 주문이 실패해도 선결제를 환불하지 않았고 ② 실패 주문을 처리 완료로 적지 않아 API 재기동마다 같은 주문을 다시 결제(주문 3 → 결제 6) ③ 고객 주문은 RunError 만 환불(그래프 안 예외는 결제만 남음).
+  → 작업자 실패 시 즉시 전액 환불 + 처리 완료 기록(재결제 없음, 고객이 다시 주문) · `_order` 는 모든 예외에서 환불(일반 예외는 502) ·
+  `runner.reconcile_orphan_payments()` 가 작업자 기동 때 '실패(또는 30분 넘게 분석 중)인데 발행·환불 없는 결제'를 환불한다 — 라이브에 남은 결제 6건은 배포 후 첫 기동에 정리된다.
+- **화면**: 칸반 레인 = 상태 묶음(분석 중 · 서명 대기 · 품질감사 · 발행 완료 · 반려·실패) — 예전엔 실패·분석 중 레인이 없어 장애 건이 화면에서 사라졌다. 실패 상세는 오류 사유 + 자동 환불 결과.
+- `/runs` 의 `district_name` 이 늘 빈 값이었다(점포 원장엔 상권 코드만) → 상권 원장에서 이름을 읽는다.
+- A2A 키: `.env` 의 `DB_API_KEY=`(빈 값)가 기본값을 덮어 401 — `os.getenv(k) or 기본값` 으로.
+- 재현 방법(검증 기록): 옛 코드 사본의 customer 기준 지문만 3.13 값으로 바꾸고 pgserver 임시 Postgres 로 옛 API 2회 기동 → 실패 6·결제 6·환불 0(라이브와 동일), 새 API 로 교체 → 환불 6 + 오늘 주문 3건 서명 대기.
+- **남은 한계**: `settings.today` 는 프로세스 시작 시각에 고정된다 — keepalive 로 프로세스가 계속 살면 날짜가 넘어가지 않아 '밤사이 주문'이 다음 날 다시 돌지 않는다(배포·재부팅 때 갱신).

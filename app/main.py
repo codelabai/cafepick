@@ -58,6 +58,9 @@ def run_jobs_as_service() -> list:
     tok = service_token()
     p, _ = verify(tok)
     state.last_jobs = settings.today.isoformat()
+    refunded = runner.reconcile_orphan_payments()          # 분석이 끝나지 못한 채 남은 결제를 먼저 환불한다
+    if refunded:
+        log.info(json.dumps({"event": "orphan_refunds", "runs": [r["run_id"] for r in refunded]}))
     state.jobs_result = runner.process_requests(p, tok)
     log.info(json.dumps({"event": "request_jobs", "runs": len(state.jobs_result)}))
     return state.jobs_result
@@ -342,10 +345,13 @@ def _order(c: Caller, body: OrderIn, progress=None) -> dict:
     try:
         v = runner.start(cid, body.shop_id, c.p, c.token, body.consents, concept=body.concept, payment_id=pay["payment_id"],
                          run_id=run_id, progress=progress)
-    except runner.RunError as e:
+    except Exception as e:      # RunError 뿐 아니라 그래프 안의 예외(비활성 Tool·외부 장애)도 결제를 돌려준다
         gateway().call(tok, "commerce.refund_payment", {"run_id": run_id, "payment_id": pay["payment_id"],
-                                                        "reason": f"분석 시작 실패로 자동 환불: {e}"}, run_id=run_id)
-        raise _run_error(e) from e
+                                                        "reason": f"분석 시작 실패로 자동 환불: {e}"[:200]}, run_id=run_id)
+        if isinstance(e, runner.RunError):
+            raise _run_error(e) from e
+        log.info(json.dumps({"event": "order_failed", "run_id": run_id, "error": f"{type(e).__name__}: {e}"[:200]}))
+        raise HTTPException(502, "분석을 시작하지 못해 결제 대금을 전액 환불했습니다 — 잠시 후 다시 주문해 주세요") from e
     return v | {"payment": {"payment_id": pay["payment_id"], "amount": pay["amount"]}}
 
 
@@ -447,9 +453,11 @@ def _visible_run(run_id: str, p: Principal) -> dict:
 
 def _names(rows: list[dict]) -> list[dict]:
     names = {cid: cu["name"] for cid, cu in customers().items()}
-    return [r | {"customer": names.get(r["customer_id"], ""), "district_name": shops().get(r["shop_id"], {}).get("district_name", ""),
-                 "zone": districts().get(shops().get(r["shop_id"], {}).get("district", ""), {}).get("zone", "")}
-            for r in rows]
+    out = []
+    for r in rows:
+        d = districts().get(shops().get(r["shop_id"], {}).get("district", ""), {})   # 점포 원장에는 상권 '코드'만 있다 — 이름은 상권 원장에서
+        out.append(r | {"customer": names.get(r["customer_id"], ""), "district_name": d.get("name", ""), "zone": d.get("zone", "")})
+    return out
 
 
 @app.get("/runs")

@@ -6,8 +6,11 @@ import streamlit as st
 from cf_client import api, get, go, ss, stepup_form
 from cf_shared import STATUS_TONE, empty_state, esc, html, icon, page_head, pill, show_report, vpill
 
-LANES = [("pending_consultant", "서명 대기", "signature", "text-honey"), ("pending_audit", "품질감사", "shield-halved", "text-berry"),
-         ("published", "발행 완료", "circle-check", "text-leaf"), ("refunded", "반려 · 환불", "rotate-left", "text-muted")]
+# 레인 = 상태 묶음. 모든 상태가 어느 레인엔가 보여야 한다 — 예전엔 '실패'·'분석 중' 레인이 없어 장애 건이 화면에서 사라졌다(2026-12-16)
+LANES = [(("running", "paid"), "분석 중", "hourglass-half", "text-sky"),
+         (("pending_consultant",), "서명 대기", "signature", "text-honey"), (("pending_audit",), "품질감사", "shield-halved", "text-berry"),
+         (("published",), "발행 완료", "circle-check", "text-leaf"),
+         (("refunded", "reject_failed", "publish_failed", "failed", "rejected"), "반려 · 실패", "rotate-left", "text-muted")]
 NODE_KO = {"plan": "접수·계획", "surveyor": "실사 보고서 판독", "analyst": "상권·유동·트렌드 분석", "financier": "손익 시뮬레이션",
            "partner": "제휴사 견적(A2A)", "judge": "분석 기준표 계산", "writer": "리포트 작성", "critic": "근거·고지 검증",
            "consultant": "컨설턴트 결정", "edit": "컨설턴트 수정", "audit": "품질감사", "publish": "발행", "refund": "환불"}
@@ -15,8 +18,9 @@ NODE_KO = {"plan": "접수·계획", "surveyor": "실사 보고서 판독", "ana
 
 def kcard_html(r: dict) -> str:
     badges = (pill("2차", "red") if r.get("needs_audit") else "") + (pill(f"재작성 {r['revisions']}", "blue") if r.get("revisions") else "")
-    verdict = vpill(r["verdict"], r.get("score")) if r.get("verdict") else pill(r["status_label"], "gray")
-    return f'''<div class="text-[.88rem] font-bold leading-snug text-espresso">{esc(r.get("headline") or r["shop_id"])}</div>
+    verdict = vpill(r["verdict"], r.get("score")) if r.get("verdict") else pill(r["status_label"], STATUS_TONE.get(r["status"], "gray"))
+    title = r.get("headline") or " · ".join(x for x in (r.get("district_name"), r["shop_id"]) if x)
+    return f'''<div class="text-[.88rem] font-bold leading-snug text-espresso">{esc(title)}</div>
       <div class="mt-1 text-[.74rem] text-muted">{icon("user", "mr-1")}{esc(r.get("customer", ""))} · <span class="cf-hash">{esc(r["run_id"])}</span></div>
       <div class="mt-2 flex flex-wrap gap-1">{verdict}{badges}</div>'''
 
@@ -29,12 +33,10 @@ def console_page() -> None:
     runs = (get("/runs", {"runs": []}) or {"runs": []})["runs"]
     page_head("ANALYSIS LINE", "분석 라인", "AI 초안이 서명을 기다립니다. 카드를 열어 근거를 검토하고 서명·재작성·반려를 결정하세요.",
               pill(f"전체 {len(runs)}건", "caramel", "layer-group"))
-    lanes = st.columns(4, gap="small")
-    for col, (stkey, label, ic, tone) in zip(lanes, LANES):
-        rows = [r for r in runs if r["status"] == stkey]
-        if stkey == "refunded":
-            rows += [r for r in runs if r["status"] in ("reject_failed", "publish_failed")]
-        with col, st.container(key=f"lane-{stkey}"):
+    lanes = st.columns(len(LANES), gap="small")
+    for col, (group, label, ic, tone) in zip(lanes, LANES):
+        rows = [r for r in runs if r["status"] in group]
+        with col, st.container(key=f"lane-{group[0]}"):
             html(f'<div class="flex items-center justify-between px-1 pb-1"><b class="text-[.84rem] text-bean">{icon(ic, "mr-1.5 " + tone)}{label}</b>'
                  f'<span class="rounded-full bg-paper px-2 text-[.74rem] font-bold text-muted">{len(rows)}</span></div>')
             if not rows:
@@ -60,6 +62,9 @@ def run_detail(run_id: str, back: str) -> None:
     with main:
         if v.get("draft"):
             show_report(v["draft"], refs=v.get("refs"))
+        elif v["status"] == "failed":
+            why = [e["text"] for e in v.get("log") or [] if e.get("stage") in ("error", "refund")]
+            st.error("분석이 끝나지 못했습니다" + (" — " + " · ".join(why) if why else ""), icon=":material/error:")
         else:
             st.info("리포트 초안이 아직 없습니다(분석 중)")
     with side:

@@ -110,6 +110,8 @@ def test_report_line_scoped_by_zone(client, auth):
     assert client.post(f"/runs/{rid}/decision", json={"action": "approve"}, headers=auth("hong.cons")).status_code == 404
     assert client.get(f"/runs/{rid}/trace", headers=auth("kim.cons")).json()["tree"]
     assert client.get("/runs", headers=auth("sohee")).status_code == 403
+    row = next(r for r in client.get("/runs", headers=auth("kim.cons")).json()["runs"] if r["shop_id"] == "SH-1002")
+    assert row["district_name"] == "연남동" and row["zone"]                  # 점포 원장엔 상권 코드만 — 이름이 비어 나오던 버그
 
 
 def test_counselor_tickets(client, auth):
@@ -151,3 +153,15 @@ def test_sse_stream(client, auth):
 def test_webhook_signature(client):
     body = json.dumps({"id": "t9", "status": {"state": "completed"}, "artifacts": []}).encode()
     assert client.post("/a2a/webhook", content=body, headers={"X-A2A-Signature": "0" * 64, "X-A2A-Partner": "daonbank"}).status_code == 401
+
+
+def test_order_refunds_when_analysis_crashes(client, auth, monkeypatch):
+    """결제 후 분석이 RunError 가 아닌 예외(Gateway 비활성 Tool 등)로 죽어도 결제 대금은 돌아가야 한다 — 예전엔 RunError 만 환불했다."""
+    from app.gateway.gateway import gateway
+    from app.mcp.servers import _read
+    monkeypatch.setattr(gateway().registry["customer.get_profile"], "enabled", False)
+    before = {p["run_id"] for p in _read("payments")}
+    r = client.post("/orders", json={"shop_id": "SH-1005", "consents": [], "agree": True}, headers=auth("gogyeol"))
+    assert r.status_code == 502 and "환불" in r.json()["detail"]
+    rid = next(p["run_id"] for p in _read("payments") if p["run_id"] not in before)
+    assert [x for x in _read("refunds") if x["run_id"] == rid]

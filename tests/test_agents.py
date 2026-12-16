@@ -143,3 +143,45 @@ def test_tokens_never_stored_in_checkpoint(who):
     raw = sqlite3.connect(runner.CHECKPOINT_DB).execute("select checkpoint from checkpoints").fetchall()
     blob = b"".join(r[0] for r in raw if r[0])
     assert b"eyJ" not in blob and v["run_id"] not in vf.AGENT_TOKENS
+
+
+def _overnight(monkeypatch, order: dict) -> None:
+    """밤사이 주문 목록을 이 주문 1건으로 바꾼다(커밋된 주문 3건은 다른 테스트·평가가 쓴다)."""
+    from app import domain
+    real = domain.data()
+    monkeypatch.setattr(domain, "data", lambda: real | {"requests": [order]})
+
+
+def test_worker_failure_refunds_prepaid_order_and_never_recharges(who, monkeypatch):
+    """2026-12-16 라이브 장애: customer 서버가 꺼져 분석이 실패했는데 선결제는 환불되지 않았고,
+    API 가 재기동될 때마다 같은 주문을 다시 처리해 결제 기록만 늘었다(주문 3건 → 결제 6건 · 환불 0건)."""
+    from app.gateway.gateway import gateway
+    _overnight(monkeypatch, {"customer_id": "C203", "shop_id": "SH-1016", "consents": [], "ordered_at": "2027-06-21T22:10:00"})
+    monkeypatch.setattr(gateway().registry["customer.get_profile"], "enabled", False)
+    p, t = who("svc")
+    before = len(servers.commerce_state()["payments"])
+    out = runner.process_requests(p, t)
+    assert len(out) == 1 and out[0].get("error") and out[0]["run_id"]
+    st = servers.commerce_state()
+    new = st["payments"][before:]
+    assert len(new) == 1 and new[0]["refunded"]                                     # 분석 실패 → 선결제 전액 환불(약관 제2조)
+    assert any(r["run_id"] == out[0]["run_id"] and "자동 환불" in r["reason"] for r in st["refunds"])
+    assert runner.STORE.get(out[0]["run_id"])["status"] == "failed"
+    assert runner.process_requests(p, t) == []                                      # 재기동해도 같은 주문을 다시 결제하지 않는다
+    assert len(servers.commerce_state()["payments"]) == before + 1
+
+
+def test_reconcile_refunds_orphan_payments_of_failed_runs(who, monkeypatch):
+    """이미 쌓인 '실패했는데 환불 안 된' 결제(옛 코드가 남긴 것)를 작업자가 기동할 때 정리한다. 진행 중·발행된 건은 건드리지 않는다."""
+    p, t = who("svc")
+    run_id = f"RP-0622-1017-{uuid.uuid4().hex[:4].upper()}"
+    pay = servers.record_prepaid_payment(run_id, "C203", "SH-1017")
+    runner.STORE.create(run_id, "C203", "SH-1017", "hong.cons", "request", "svc:cafepick-worker")
+    runner.STORE.update(run_id, status="failed")
+    live = start_paid(who, "C203", "SH-1003", [])                                   # 서명 대기 중인 정상 주문
+    fixed = runner.reconcile_orphan_payments()
+    assert run_id in [x["run_id"] for x in fixed] and live["run_id"] not in [x["run_id"] for x in fixed]
+    st = servers.commerce_state()
+    assert next(x for x in st["payments"] if x["payment_id"] == pay)["refunded"]
+    assert not next(x for x in st["payments"] if x["run_id"] == live["run_id"])["refunded"]
+    assert run_id not in [x["run_id"] for x in runner.reconcile_orphan_payments()]  # 두 번 돌려도 한 번만 환불

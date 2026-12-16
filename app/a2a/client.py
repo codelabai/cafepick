@@ -31,9 +31,10 @@ from .card import SUPPORTED_VERSIONS, AgentCard, card_hash, negotiate, verify_ca
 TRUST = json.loads(Path(__file__).with_name("trusted_partners.json").read_text(encoding="utf-8"))
 TRUSTED_KEYS = {kid: serialization.load_pem_public_key(v["public_pem"].encode()) for kid, v in TRUST.items()}
 BY_PARTNER = {v["partner_id"]: kid for kid, v in TRUST.items()}
-API_KEYS = {"daonbank": os.getenv("DB_API_KEY", "db-live-cafepick-51d2"), "mocafe": os.getenv("MC_API_KEY", "mc-live-cafepick-a07e")}
-WEBHOOK_SECRETS = {"daonbank": os.getenv("DB_WEBHOOK_SECRET", "whsec-cafepick-db"),
-                   "mocafe": os.getenv("MC_WEBHOOK_SECRET", "whsec-cafepick-mc")}
+# 빈 값(.env 의 `DB_API_KEY=`)은 '설정 안 함'으로 본다 — getenv 기본값은 키가 아예 없을 때만 쓰여 빈 키로 401 이 났다
+API_KEYS = {"daonbank": os.getenv("DB_API_KEY") or "db-live-cafepick-51d2", "mocafe": os.getenv("MC_API_KEY") or "mc-live-cafepick-a07e"}
+WEBHOOK_SECRETS = {"daonbank": os.getenv("DB_WEBHOOK_SECRET") or "whsec-cafepick-db",
+                   "mocafe": os.getenv("MC_WEBHOOK_SECRET") or "whsec-cafepick-mc"}
 
 
 def partner_url(pid: str) -> str:
