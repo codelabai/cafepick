@@ -443,14 +443,20 @@ def jwks() -> dict:
     return {"keys": [jwk]}
 
 
-@app.get("/health")
-def health() -> dict:
+def _boot_build() -> str:
     try:
         from ..buildsig import code_hash
-        build = code_hash()
+        return code_hash()
     except Exception:
-        build = ""
-    return {"status": "ok", "issuer": ISSUER, "build": build}
+        return ""
+
+
+BUILD = _boot_build()  # 기동 시점의 코드 해시(요청마다 계산하면 옛 프로세스가 새 해시를 보고한다)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok", "issuer": ISSUER, "build": BUILD, "build_at": "boot"}
 
 
 def principal(username: str, scope: str = ""):

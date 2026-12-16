@@ -55,13 +55,17 @@ def boot_api(mine: str) -> str:
     def build_of(u: str) -> str | None:
         try:
             r = httpx.get(f"{u}/health", timeout=1.5).json()
-            return r.get("build", "partner" if "partner" in r else None)
+            if "partner" in r:
+                return "partner"
+            # 기동 시점 해시(build_at=boot)만 믿는다. 요청 때 해시를 계산하던 옛 서버는 푸시 뒤 디스크의 새 해시를 보고해
+            # 재기동되지 않고 옛 코드로 계속 돌았다(2026-12-16 라이브) — 표시가 없으면 'stale' 로 보고 죽인 뒤 새로 띄운다
+            return r.get("build") if r.get("build_at") == "boot" else "stale"
         except (httpx.HTTPError, ValueError):
             return None
 
     def kill_port(port: int) -> None:
         if os.name == "nt":
-            out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True).stdout
+            out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, errors="replace").stdout  # 한글 Windows 머리글(cp949) 대비
             for line in out.splitlines():
                 if f":{port} " in line and "LISTENING" in line:
                     subprocess.run(["taskkill", "/PID", line.split()[-1], "/F", "/T"], capture_output=True)

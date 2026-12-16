@@ -159,16 +159,23 @@ def _customer(c: Caller) -> str:
 
 
 # ---------------------------------------------------------------- 공개
+def _boot_build() -> str:
+    try:
+        from .buildsig import code_hash
+        return code_hash()
+    except Exception:
+        return ""
+
+
+# 기동 시점의 코드 해시 — 요청마다 계산하면 푸시 뒤 옛 프로세스도 디스크의 새 해시를 보고해 화면이 좀비 서버를 채택한다(2026-12-16)
+BUILD = _boot_build()
+
+
 @app.get("/health")
 def health():
     from .agents.llm import LLM
-    try:
-        from .buildsig import code_hash
-        build = code_hash()
-    except Exception:
-        build = ""
     from .backends import health_persistence
-    return {"status": "ok" if state.ready else "starting", "build": build, "model": LLM.name, "today": settings.today.isoformat(),
+    return {"status": "ok" if state.ready else "starting", "build": BUILD, "build_at": "boot", "model": LLM.name, "today": settings.today.isoformat(),
             "boot_ms": state.boot_ms, "worker": "on" if settings.worker_on else "off",
             "persistence": health_persistence()}
 

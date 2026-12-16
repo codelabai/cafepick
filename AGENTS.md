@@ -6,7 +6,7 @@
 
 - **라이브**: https://cafepick.streamlit.app (Streamlit Cloud, `validate_cloud.py` 통과 — 랜딩→로그인→상권 탐색 26초). keepalive 워크플로가 매시간 슬립 방지(잠든 앱 깨우기 포함).
 - **GitHub**: https://github.com/codelabai/cafepick (public, branch `main`)
-- **테스트**: 93개 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 35초). conftest 가 app import 전에 DATABASE_URL·REDIS_URL·NEO4J_URI 를 비운다 — 이 PC 의 `.env` 에는 **라이브 Neon URL** 이 있어서, 비우지 않으면 테스트가 운영 원장에 붙는다(2026-12-16 수정). 실Postgres 왕복은 pgserver 임시 서버로만.
+- **테스트**: 94개 (`PYTHONUTF8=1 .venv/Scripts/python -m pytest tests/ -q`, 약 35초). conftest 가 app import 전에 DATABASE_URL·REDIS_URL·NEO4J_URI 를 비운다 — 이 PC 의 `.env` 에는 **라이브 Neon URL** 이 있어서, 비우지 않으면 테스트가 운영 원장에 붙는다(2026-12-16 수정). 실Postgres 왕복은 pgserver 임시 서버로만.
 - **평가**: 골든 25/25 · Release Gate 8/8 pass (`PYTHONUTF8=1 .venv/Scripts/python -m eval.run_eval`)
 - **UI 눈검증 완료**(AppTest): 랜딩·로그인·상권 탐색·주문(성공 경로)·진행·발행 리포트(서명자 이름 표시)·챗(그래프 근거)·상담 티켓·마이페이지·직원 콘솔 HITL 전체(서명→감사→발행)·운영 콘솔 8탭
 - **문서**: docs/ 9종 + docs/governance/ 8종. 시연은 `docs/07_시연_가이드.md`, 기능 점검은 `docs/08_기능점검_여정지도.md`
@@ -97,4 +97,6 @@ run.bat    :: 데이터 생성 + 서버 4개 + UI
 - `/runs` 의 `district_name` 이 늘 빈 값이었다(점포 원장엔 상권 코드만) → 상권 원장에서 이름을 읽는다.
 - A2A 키: `.env` 의 `DB_API_KEY=`(빈 값)가 기본값을 덮어 401 — `os.getenv(k) or 기본값` 으로.
 - 재현 방법(검증 기록): 옛 코드 사본의 customer 기준 지문만 3.13 값으로 바꾸고 pgserver 임시 Postgres 로 옛 API 2회 기동 → 실패 6·결제 6·환불 0(라이브와 동일), 새 API 로 교체 → 환불 6 + 오늘 주문 3건 서명 대기.
+- **배포해도 옛 API 가 계속 돈 문제(같은 날 발견)**: `/health` 가 코드 해시를 요청 때마다 디스크에서 계산해, 푸시 뒤 옛 프로세스도 새 해시를 보고 → `boot_api` 가 '이미 최신'으로 보고 재기동하지 않았다(UI 는 새 코드, API 는 옛 코드). → 해시는 기동 시점 값(`BUILD`)에 `build_at: boot` 를 붙이고, UI 의 `build_of` 는 이 표시가 없는 서버를 'stale' 로 보고 죽인 뒤 새로 띄운다(stockpick 과 같은 방식). 로컬 Windows 의 netstat 출력(cp949)도 `errors=replace`.
+  검증: 한 폴더에서 옛 서버를 띄운 채 파일만 새 코드로 바꾸고 UI 첫 접속 → 옛 API 재기동 · 미환불 3건 환불 · 주문 3건 서명 대기.
 - **남은 한계**: `settings.today` 는 프로세스 시작 시각에 고정된다 — keepalive 로 프로세스가 계속 살면 날짜가 넘어가지 않아 '밤사이 주문'이 다음 날 다시 돌지 않는다(배포·재부팅 때 갱신).

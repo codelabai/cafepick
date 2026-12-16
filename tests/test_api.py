@@ -165,3 +165,11 @@ def test_order_refunds_when_analysis_crashes(client, auth, monkeypatch):
     assert r.status_code == 502 and "환불" in r.json()["detail"]
     rid = next(p["run_id"] for p in _read("payments") if p["run_id"] not in before)
     assert [x for x in _read("refunds") if x["run_id"] == rid]
+
+
+def test_health_reports_boot_build_not_disk_build(client, monkeypatch):
+    """푸시로 디스크 코드가 바뀌어도 옛 프로세스는 기동 시점 해시를 보고해야 화면(boot_api)이 재기동한다(2026-12-16 좀비 API)."""
+    from app import buildsig, main
+    monkeypatch.setattr(buildsig, "code_hash", lambda root=None: "new-code-on-disk")
+    body = client.get("/health").json()
+    assert body["build"] == main.BUILD != "new-code-on-disk" and body["build_at"] == "boot"
