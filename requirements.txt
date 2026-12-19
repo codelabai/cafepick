@@ -1,4 +1,4 @@
-# cafepick dependencies (Python 3.11, verified 2026-12, redeploy 2026-12-16)
+# cafepick dependencies (Python 3.15.3)
 # backend/auth (Day002-022) - same versions as stockpick-rag
 fastapi==0.166.0
 uvicorn[standard]==0.56.0

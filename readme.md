@@ -1,6 +1,6 @@
 # CAFEPICK — 카페 창업 상권 타당성 분석 멀티에이전트 플랫폼
 
-![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.15.3-3776AB?style=flat-square&logo=python&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-1.2.25-1C3C3C?style=flat-square)
 ![MCP](https://img.shields.io/badge/MCP-2.3.0%20·%207%20servers-c0824a?style=flat-square)
 ![A2A](https://img.shields.io/badge/A2A-2%20partners%20·%20signed-2e7d4f?style=flat-square)
@@ -329,7 +329,7 @@ Postgres 실DB 2개는 `pip install pgserver==0.1.4`를 한 개발 환경에서 
 ## 13. 실행 방법
 
 ```bash
-py -3.11 -m venv .venv && .venv\Scripts\activate      # Windows 기준
+py -3.15 -m venv .venv && .venv\Scripts\activate      # Windows 기준
 set PYTHONUTF8=1 && pip install -r requirements.txt
 streamlit run ui/app.py --server.port 8571           # http://localhost:8571
 ```

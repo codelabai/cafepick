@@ -2,8 +2,8 @@
 import importlib.util
 import json
 import re
-import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
 from app.config import PINNED, ROOT
 from app.lake.runtime import lake
@@ -17,16 +17,32 @@ def test_seven_formats_and_layers():
     assert s["by_class"] == {"public": 17, "internal": 6, "restricted": 3}
 
 
-def test_committed_raw_matches_generator():
-    """커밋된 data/raw 는 생성기(기준일 고정)가 만든 것과 바이트까지 같다 — 데이터가 코드로 재현된다."""
+def _assert_raw_matches(expected, generated):
+    """압축 방식이 달라도 파일 목록과 문서 내부 내용은 같아야 한다."""
+    def files(root):
+        return {p.relative_to(root) for p in root.rglob("*") if p.is_file()}
+
+    paths = files(expected)
+    assert paths == files(generated)
+    for path in sorted(paths):
+        left, right = expected / path, generated / path
+        if path.suffix.lower() not in {".docx", ".xlsx", ".pptx", ".hwpx"}:
+            assert left.read_bytes() == right.read_bytes(), path
+            continue
+        with ZipFile(left) as a, ZipFile(right) as b:
+            assert a.namelist() == b.namelist(), path
+            for x, y in zip(a.infolist(), b.infolist(), strict=True):
+                assert a.read(x) == b.read(y), (path, x.filename)
+
+
+def test_committed_raw_matches_generator(tmp_path):
+    """기준일로 재생성한 원본 데이터와 저장소의 내용을 대조한다."""
     spec = importlib.util.spec_from_file_location("make_data", ROOT / "data" / "make_data.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    out = Path(tempfile.mkdtemp())
+    out = tmp_path
     mod.generate(PINNED, out)
-    for f in (ROOT / "data" / "raw").rglob("*"):
-        if f.is_file():
-            assert f.read_bytes() == (out / "raw" / f.relative_to(ROOT / "data" / "raw")).read_bytes(), f.name
+    _assert_raw_matches(ROOT / "data" / "raw", out / "raw")
     assert (ROOT / "data" / "manifest.json").read_bytes() == (out / "manifest.json").read_bytes()
 
 
